@@ -31,10 +31,10 @@ export class BootScene extends Phaser.Scene {
   ]
   private gateBonusAwarded = false
   private gateTraffic = [
-    { x: 30, y: 126, speed: 115, width: 36, color: '#e85b49' },
-    { x: 165, y: 159, speed: -155, width: 54, color: '#e8a65a' },
-    { x: 325, y: 126, speed: 140, width: 38, color: '#73b5bd' },
-    { x: 455, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
+    { x: -90, y: 126, speed: 115, width: 36, color: '#e85b49' },
+    { x: 590, y: 159, speed: -155, width: 54, color: '#e8a65a' },
+    { x: -310, y: 126, speed: 140, width: 38, color: '#73b5bd' },
+    { x: 810, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
   ]
   private surface!: Phaser.Textures.CanvasTexture
   private keys!: Phaser.Types.Input.Keyboard.CursorKeys
@@ -234,10 +234,10 @@ export class BootScene extends Phaser.Scene {
     ]
     this.gateBonusAwarded = false
     this.gateTraffic = [
-      { x: 30, y: 126, speed: 115, width: 36, color: '#e85b49' },
-      { x: 165, y: 159, speed: -155, width: 54, color: '#e8a65a' },
-      { x: 325, y: 126, speed: 140, width: 38, color: '#73b5bd' },
-      { x: 455, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
+      { x: -90, y: 126, speed: 115, width: 36, color: '#e85b49' },
+      { x: 590, y: 159, speed: -155, width: 54, color: '#e8a65a' },
+      { x: -310, y: 126, speed: 140, width: 38, color: '#73b5bd' },
+      { x: 810, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
     ]
     this.pedestrians = this.season === 'winter' ? [
       { z: 22, lane: -2.16, speed: 2, kind: 'selor', defeated: false },
@@ -299,8 +299,10 @@ export class BootScene extends Phaser.Scene {
         }
         for (const vehicle of this.gateTraffic) {
           vehicle.x+=vehicle.speed*dt
-          if (vehicle.speed>0 && vehicle.x>540) vehicle.x=-70
-          if (vehicle.speed<0 && vehicle.x< -70) vehicle.x=540
+          const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
+          const margin=vehicle.width*(.8+depth*1.6)/2+12
+          if (vehicle.speed>0 && vehicle.x>480+margin) vehicle.x=-margin
+          if (vehicle.speed<0 && vehicle.x< -margin) vehicle.x=480+margin
         }
       }
       this.invulnerable=Math.max(0,this.invulnerable-dt)
@@ -308,7 +310,7 @@ export class BootScene extends Phaser.Scene {
       if (this.running && this.lives>0 && this.invulnerable===0) {
         for(const vehicle of this.gateTraffic) {
           const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
-          const vehicleX=240+(vehicle.x-240)*(.24+depth*.76)
+          const vehicleX=vehicle.x
           const vehicleY=190+depth*66
           const carScale=.8+depth*1.6
           if(Math.abs(this.gateY-vehicleY)<10*carScale+5 &&
@@ -545,7 +547,7 @@ export class BootScene extends Phaser.Scene {
     for(const vehicle of this.gateTraffic) {
       const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
       const scale=.8+depth*1.6
-      const cx=240+(vehicle.x-240)*(.24+depth*.76)
+      const cx=vehicle.x
       const cy=190+depth*66
       const w=vehicle.width*scale
       const h=20*scale
@@ -574,6 +576,10 @@ export class BootScene extends Phaser.Scene {
       box(x+w*.19,cy+h*.24,2*scale,2*scale,'#98a2a3')
       box(x+w*.75,cy+h*.24,2*scale,2*scale,'#98a2a3')
     }
+
+    const companionX=this.gateX>56?this.gateX-29:this.gateX+29
+    const companionScale=Phaser.Math.Clamp(.55+(this.gateY-170)*.25/110,.55,.8)
+    this.drawCollie(c,companionX,this.gateY+19*companionScale,companionScale,time)
 
     // La excursión se mueve delante de la puerta, sobre la acera opuesta.
     for(let index=0;index<this.gateEnemies.length;index++) {
@@ -633,7 +639,10 @@ export class BootScene extends Phaser.Scene {
       box(x-15,y-14,4,22,'#dbaa87')
       box(x+11,y-14,4,22,'#dbaa87')
       box(x-10,y-32,20,16,'#e3b18d')
-      box(x-12,y-36,24,8,'#303342')
+      box(x-11,y-39,22,10,'#d7ad49')
+      for(const curlX of [-11,-5,2,8]) box(x+curlX,y-40,6,6,'#f4cf67')
+      box(x-12,y-34,5,16,'#e8bc5c')
+      box(x+7,y-34,5,16,'#e8bc5c')
       box(x-8,y-29,3,2,'#253240')
       box(x+5,y-29,3,2,'#253240')
       if(this.swingTimer>0) {
@@ -745,8 +754,10 @@ export class BootScene extends Phaser.Scene {
     box(244,265,13,19,'#263848')
     box(231,241,30,27,'#d44e51')
     box(235,227,22,17,'#e1ae8d')
-    box(232,223,27,6,'#333a47')
+    box(232,220,27,8,'#e8bc5c')
+    for(const curlX of [233,240,247,254]) box(curlX,218,6,5,'#f5d477')
     box(260,228,5,39,'#c69a66')
+    this.drawCollie(c,279,280,.9,time)
     box(0,0,480,31,ink)
     text('¡HAS LLEGADO A LA PLAZA MAYOR!',240,20,16,'#ffd77d')
 
@@ -768,6 +779,34 @@ export class BootScene extends Phaser.Scene {
     box(28,289,424,23,ink)
     text('VICTORIA  ·  PUNTOS '+this.score+'  ·  ESPACIO PARA REPETIR',240,305,11)
     this.surface.refresh()
+  }
+
+  private drawCollie(c: CanvasRenderingContext2D, x: number, feet: number,
+      scale: number, time: number) {
+    const box=(dx:number,dy:number,w:number,h:number,color:string) => {
+      c.fillStyle=color
+      c.fillRect(Math.round(dx),Math.round(dy),Math.round(w),Math.round(h))
+    }
+    const step=Math.sin(time*.018)
+    c.save()
+    c.translate(x,feet)
+    c.scale(scale,scale)
+    box(-18,-1,36,3,'#33414b')
+    box(-10,-11,6,12-Math.max(0,step)*4,'#f4eee3')
+    box(3,-11,6,12-Math.max(0,-step)*4,'#f4eee3')
+    box(-14,-18,28,12,'#f5f2e7')
+    box(-8,-20,17,9,'#242b32')
+    box(-3,-16,8,7,'#f8f6ec')
+    box(11,-15,6,4,'#f5f2e7')
+    box(15,-20,5,6,'#242b32')
+    box(-18,-22,13,13,'#f8f5e9')
+    box(-18,-21,6,8,'#252d34')
+    box(-18,-28,5,9,'#252d34')
+    box(-10,-27,4,8,'#252d34')
+    box(-19,-18,3,2,'#192631')
+    box(-21,-14,4,3,'#202930')
+    box(17,-22-step*3,5,6,'#f8f5e9')
+    c.restore()
   }
 
   private drawRain(c: CanvasRenderingContext2D, time: number) {
@@ -821,8 +860,8 @@ export class BootScene extends Phaser.Scene {
     const moving = Boolean(this.season && this.running && this.dialogueIndex < 0 &&
       this.lives > 0 && this.impactTimer === 0 && direction !== 0)
     if (moving) {
-      const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 5 : 8
-      const speed = Phaser.Math.Clamp(baseSpeed + (accelerating ? 8 : 0) - (slowing ? 2 : 0), 2, 16)
+      const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 3 : 4
+      const speed = Phaser.Math.Clamp(baseSpeed + (accelerating ? 12 : 0) - (slowing ? 2 : 0), 2, 16)
       this.distance = Phaser.Math.Clamp(this.distance + direction * dt * speed, 0, length)
       this.travel += dt * speed
       if (this.distance === length) {
@@ -1121,6 +1160,7 @@ export class BootScene extends Phaser.Scene {
     const x=240+(this.lane-shift/108)*105
     const stride=moving?Math.sin(this.travel*1.85):0
     const y=250-Math.abs(stride)*4
+    this.drawCollie(c,x>62?x-32:x+32,253,.95,time)
     if(this.invulnerable===0 || Math.floor(time/100)%2===0) {
     box(x-18,251,36,5,'#393953')
     for(const s of [-1,1]){
@@ -1135,10 +1175,12 @@ export class BootScene extends Phaser.Scene {
     box(x-10,y-42,20,20,'#ff493c')
     box(x-11,y-39,22,3,cream)
     text('7',x,y-24,13)
-    box(x-8,y-57,16,16,'#402339')
-    box(x-10,y-55,20,5,'#ff443c')
-    box(x-7,y-59,14,5,'#ff6542')
-    box(x-4,y-53,8,2,cream)
+    box(x-10,y-58,20,18,'#d7ad49')
+    box(x-8,y-56,16,13,'#edc662')
+    for(const curlX of [-11,-6,0,6]) box(x+curlX,y-60,6,6,'#f5d477')
+    box(x-11,y-49,5,14,'#e6b751')
+    box(x+7,y-49,5,14,'#e6b751')
+    box(x-4,y-53,8,2,'#f7e1a3')
     if (winter) {
       box(x+17,y-49,3,44,'#4e5867')
       c.fillStyle='#445969'
