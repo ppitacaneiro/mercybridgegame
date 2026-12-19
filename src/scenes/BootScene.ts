@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser'
+import Phaser from 'phaser'
 
 import { ArcadeAudio } from '../ArcadeAudio'
 
@@ -13,7 +13,7 @@ type Pedestrian = { z: number; lane: number; speed: number; kind: 'jevi' | 'madr
 type Explosion = { z: number; lane: number; timer: number }
 type Season = 'summer' | 'winter'
 type Phase = 'bridge' | 'gate' | 'complete'
-type GateEnemy = { x: number; defeated: boolean; hitTimer: number }
+type GateEnemy = { x: number; defeated: boolean; hitTimer: number; photoTimer: number; direction: number }
 
 export class BootScene extends Phaser.Scene {
   private audio = new ArcadeAudio()
@@ -24,20 +24,17 @@ export class BootScene extends Phaser.Scene {
   private gateTargetX: number | null = null
   private gateTargetY: number | null = null
   private gateEnemies: GateEnemy[] = [
-    { x: 195, defeated: false, hitTimer: 0 },
-    { x: 225, defeated: false, hitTimer: 0 },
-    { x: 255, defeated: false, hitTimer: 0 },
-    { x: 285, defeated: false, hitTimer: 0 },
+    { x: 195, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
+    { x: 225, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
+    { x: 255, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
+    { x: 285, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
   ]
   private gateBonusAwarded = false
-  private gateFlagFlash = 0
   private gateTraffic = [
     { x: 30, y: 126, speed: 115, width: 36, color: '#e85b49' },
     { x: 165, y: 159, speed: -155, width: 54, color: '#e8a65a' },
     { x: 325, y: 126, speed: 140, width: 38, color: '#73b5bd' },
     { x: 455, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
-    { x: 520, y: 126, speed: 165, width: 42, color: '#c95e66' },
-    { x: -55, y: 159, speed: -145, width: 38, color: '#90a9cc' },
   ]
   private surface!: Phaser.Textures.CanvasTexture
   private keys!: Phaser.Types.Input.Keyboard.CursorKeys
@@ -146,7 +143,7 @@ export class BootScene extends Phaser.Scene {
       this.audio.swing()
       if (this.phase === 'gate') {
         const target = this.gateEnemies.find(enemy =>
-          !enemy.defeated && Math.hypot(enemy.x-this.gateX,103-this.gateY)<52)
+          !enemy.defeated && Math.hypot(enemy.x-this.gateX,180-this.gateY)<48)
         if (target) {
           target.defeated=true
           target.hitTimer=.6
@@ -230,20 +227,17 @@ export class BootScene extends Phaser.Scene {
     this.gateY = 258
     this.gateTargetX = this.gateTargetY = null
     this.gateEnemies = [
-      { x: 195, defeated: false, hitTimer: 0 },
-      { x: 225, defeated: false, hitTimer: 0 },
-      { x: 255, defeated: false, hitTimer: 0 },
-      { x: 285, defeated: false, hitTimer: 0 },
+      { x: 195, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
+      { x: 225, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
+      { x: 255, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
+      { x: 285, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
     ]
     this.gateBonusAwarded = false
-    this.gateFlagFlash = 0
     this.gateTraffic = [
       { x: 30, y: 126, speed: 115, width: 36, color: '#e85b49' },
       { x: 165, y: 159, speed: -155, width: 54, color: '#e8a65a' },
       { x: 325, y: 126, speed: 140, width: 38, color: '#73b5bd' },
       { x: 455, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
-      { x: 520, y: 126, speed: 165, width: 42, color: '#c95e66' },
-      { x: -55, y: 159, speed: -145, width: 38, color: '#90a9cc' },
     ]
     this.pedestrians = this.season === 'winter' ? [
       { z: 22, lane: -2.16, speed: 2, kind: 'selor', defeated: false },
@@ -281,11 +275,10 @@ export class BootScene extends Phaser.Scene {
     this.swingTimer=Math.max(0,this.swingTimer-dt)
     this.swingCooldown=Math.max(0,this.swingCooldown-dt)
     this.pointsTimer=Math.max(0,this.pointsTimer-dt)
-    this.gateFlagFlash=Math.max(0,this.gateFlagFlash-dt)
     for (const enemy of this.gateEnemies) enemy.hitTimer=Math.max(0,enemy.hitTimer-dt)
     if (this.phase==='gate') {
       if (this.running && this.lives>0) {
-        const minimumY=this.gateEnemies.every(enemy=>enemy.defeated)?78:100
+        const minimumY=170
         const keyboardX=Number(this.keys.right.isDown || this.mobileRight)-
           Number(this.keys.left.isDown || this.mobileLeft)
         const keyboardY=Number(this.keys.down.isDown || this.mobileBack)-
@@ -293,7 +286,7 @@ export class BootScene extends Phaser.Scene {
         if (keyboardX || keyboardY) {
           this.gateTargetX=this.gateTargetY=null
           this.gateX=Phaser.Math.Clamp(this.gateX+keyboardX*95*dt,15,465)
-          this.gateY=Phaser.Math.Clamp(this.gateY+keyboardY*95*dt,minimumY,290)
+          this.gateY=Phaser.Math.Clamp(this.gateY+keyboardY*95*dt,minimumY,280)
         } else if (this.gateTargetX!==null && this.gateTargetY!==null) {
           const dx=this.gateTargetX-this.gateX
           const dy=this.gateTargetY-this.gateY
@@ -301,7 +294,7 @@ export class BootScene extends Phaser.Scene {
           if (distance>3) {
             this.gateX+=dx/distance*Math.min(95*dt,distance)
             this.gateY+=dy/distance*Math.min(95*dt,distance)
-            this.gateY=Math.max(minimumY,this.gateY)
+            this.gateY=Phaser.Math.Clamp(this.gateY,minimumY,280)
           }
         }
         for (const vehicle of this.gateTraffic) {
@@ -314,11 +307,15 @@ export class BootScene extends Phaser.Scene {
       this.impactTimer=Math.max(0,this.impactTimer-dt)
       if (this.running && this.lives>0 && this.invulnerable===0) {
         for(const vehicle of this.gateTraffic) {
-          if(Math.abs(this.gateY-vehicle.y)<15 &&
-            Math.abs(this.gateX-vehicle.x)<vehicle.width/2+9) {
+          const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
+          const vehicleX=240+(vehicle.x-240)*(.24+depth*.76)
+          const vehicleY=190+depth*66
+          const carScale=.55+depth*1.1
+          if(Math.abs(this.gateY-vehicleY)<10*carScale+5 &&
+            Math.abs(this.gateX-vehicleX)<vehicle.width*carScale/2+5) {
             this.lives--
-            this.gateX=380
-            this.gateY=258
+            this.gateX=240
+            this.gateY=267
             this.gateTargetX=this.gateTargetY=null
             this.invulnerable=1.6
             this.impactTimer=1
@@ -328,22 +325,25 @@ export class BootScene extends Phaser.Scene {
           }
         }
       }
-      if (this.running && this.lives>0 && this.invulnerable===0) {
-        const attacker=this.gateEnemies.find(enemy=>!enemy.defeated &&
-          Math.hypot(enemy.x-this.gateX,103-this.gateY)<22)
-        if(attacker) {
-          this.lives--
-          this.invulnerable=4
-          this.gateFlagFlash=.65
-          this.gateX=240
-          this.gateY=100
+      if(this.running && this.lives>0) {
+        for(const enemy of this.gateEnemies) {
+          if(enemy.defeated) continue
+          enemy.x+=enemy.direction*(20+Math.sin(time*.002+enemy.x)*15)*dt
+          if(enemy.x<115 || enemy.x>365) enemy.direction*=-1
+          enemy.photoTimer+=dt
+          if(enemy.photoTimer>1.8) enemy.photoTimer=-.4
+        }
+      }
+      if (this.running && this.lives>0) {
+        const blocker=this.gateEnemies.find(enemy=>!enemy.defeated &&
+          Math.abs(enemy.x-this.gateX)<18 && this.gateY<207)
+        if(blocker) {
+          this.gateY=207
           this.gateTargetX=this.gateTargetY=null
-          this.audio.collision(false)
-          if(this.lives===0) this.running=false
         }
       }
       if(this.gateEnemies.every(enemy=>enemy.defeated) &&
-          this.gateY<93 && Math.abs(this.gateX-240)<30 && this.lives>0) {
+          this.gateY<185 && Math.abs(this.gateX-240)<43 && this.lives>0) {
         this.phase='complete'
         this.running=false
         this.audio.finish()
@@ -351,94 +351,12 @@ export class BootScene extends Phaser.Scene {
     }
     this.audio.update(dt,this.running && this.phase!=='complete' && this.lives>0,winter)
 
-    box(0,0,480,320,winter?'#657d8a':'#88bbcc')
-    box(0,76,480,34,winter?'#8f9fa1':'#9ab6a7')
-    for(let i=0;i<16;i++) {
-      const x=i*31
-      box(x,45+(i%3)*8,29,55,winter?'#c3cdd0':'#e5c4a4')
-      box(x+5,57+(i%3)*8,5,8,'#38566c')
-      box(x+17,57+(i%3)*8,5,8,'#38566c')
-      if(winter) box(x,44+(i%3)*8,29,3,'#4b5964')
-    }
-    box(192,45,95,67,'#b99578')
-    box(188,41,103,7,'#e6c6a0')
-    box(202,48,13,60,'#866f68')
-    box(264,48,13,60,'#866f68')
-    for(let i=-16;i<=16;i++) {
-      const roof=16+Math.sqrt(256-i*i)
-      box(240+i,112-roof,1,roof,ink)
-    }
-    box(0,110,480,82,'#e3ccaa')
-    box(0,117,480,67,'#555a69')
-    for(let i=0;i<8;i++) {
-      const x=i*69+(time*.08)%69
-      box(x,149,32,3,'#f5e9c7')
-    }
-    box(0,185,480,135,winter?'#858d90':'#b8a18e')
-    box(0,190,480,4,'#eee0c4')
-    box(0,286,480,34,winter?'#a2b9c3':'#547e84')
-    box(0,281,480,7,ink)
-    for(let i=0;i<17;i++) box(i*30,274,3,14,ink)
-    for(const vehicle of this.gateTraffic) {
-      box(vehicle.x-vehicle.width/2,vehicle.y-10,vehicle.width,20,ink)
-      box(vehicle.x-vehicle.width/2+3,vehicle.y-15,vehicle.width-6,19,vehicle.color)
-      box(vehicle.x-vehicle.width/3,vehicle.y-12,vehicle.width/2,6,'#a9d0d5')
-      box(vehicle.x-vehicle.width/2+3,vehicle.y+8,8,3,'#ffe9b0')
-      box(vehicle.x+vehicle.width/2-11,vehicle.y+8,8,3,'#ffe9b0')
-    }
-    for (const enemy of this.gateEnemies) {
-      if (enemy.defeated) {
-        if (enemy.hitTimer>0) {
-          const radius=27*(1-enemy.hitTimer/.6)
-          for(let i=0;i<10;i++) {
-            const angle=i*Math.PI/5
-            box(enemy.x+Math.cos(angle)*radius,85+Math.sin(angle)*radius,4,4,
-              ['#ffdb68','#f47f55','#f9f0c2'][i%3])
-          }
-        }
-        continue
-      }
-      const ex=enemy.x
-      box(ex-8,98,6,13,'#414858')
-      box(ex+2,98,6,13,'#414858')
-      box(ex-11,80,22,20,'#b3a896')
-      box(ex-8,68,16,14,'#e1b493')
-      box(ex-10,65,20,5,'#c7c5c0')
-      box(ex-5,75,3,2,ink)
-      box(ex+3,75,3,2,ink)
-      const waving=this.gateY<132 && Math.floor(time/150)%2===0
-      box(ex+11,58+(waving?7:0),2,41,ink)
-      box(ex+13,59+(waving?7:0),20,6,'#c53445')
-      box(ex+13,65+(waving?7:0),20,6,'#f2ca49')
-      box(ex+13,71+(waving?7:0),20,6,'#c53445')
-    }
-    if(this.gateEnemies.some(enemy=>!enemy.defeated) && this.gateY>145) {
-      box(173,38,134,20,ink)
-      text('¡TAPAS GRATIS!',240,52,10,'#ffdf95')
-    }
-    box(this.gateX-10,this.gateY-23,20,24,'#ed4d48')
-    box(this.gateX-7,this.gateY-34,14,13,'#edb08b')
-    box(this.gateX-9,this.gateY-38,18,6,'#383047')
-    box(this.gateX-9,this.gateY,7,9,ink)
-    box(this.gateX+2,this.gateY,7,9,ink)
-    if(this.swingTimer>0 && this.phase==='gate') {
-      c.strokeStyle='#ffdc6b'
-      c.lineWidth=4
-      c.beginPath()
-      c.arc(this.gateX+10,this.gateY-18,27,-2.1,.55)
-      c.stroke()
-      box(this.gateX+15,this.gateY-45,5,37,'#d6aa73')
-    }
+    this.drawFinalScene(c,time,winter)
     this.drawRain(c,time)
     if(this.impactTimer>0) {
       box(110,106,260,57,ink)
       text('¡ATROPELLO!  -1 VIDA',240,130,17,'#ffbf6e')
       text('VUELVES A LA ACERA',240,151,12)
-    }
-    if(this.gateFlagFlash>0) {
-      c.fillStyle='rgba(255,60,55,0.2)'
-      c.fillRect(0,35,480,250)
-      text('¡GOLPE DE BANDERA!  -1 VIDA',240,205,15,'#fff0bf')
     }
     if(this.pointsTimer>0) text(this.gateBonusAwarded?'+500 BONUS':'+'+this.pointsEarned,
       240,220,17,'#ffe178')
@@ -454,6 +372,280 @@ export class BootScene extends Phaser.Scene {
         'CRUZA · X BATE · DERROTA A LOS 4',240,310,11)
     this.surface.refresh()
   }
+  private drawFinalScene(c: CanvasRenderingContext2D, time: number, winter: boolean) {
+    const box=(x:number,y:number,w:number,h:number,color:string) => {
+      c.fillStyle=color
+      c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
+    }
+    const poly=(points: number[][], color: string) => {
+      c.fillStyle=color
+      c.beginPath()
+      c.moveTo(points[0][0],points[0][1])
+      for(let i=1;i<points.length;i++) c.lineTo(points[i][0],points[i][1])
+      c.closePath()
+      c.fill()
+    }
+    const sky=winter?['#6d8795','#7f979f','#a2afb0']:
+      ['#559cce','#76b9d8','#a7d5da']
+    sky.forEach((color,i)=>box(0,34+i*22,480,23,color))
+    poly([[0,94],[0,78],[24,70],[45,76],[67,61],[91,70],[111,56],
+      [137,70],[166,63],[185,77],[226,57],[253,70],[281,61],[318,73],
+      [344,57],[367,66],[394,55],[422,67],[447,57],[480,70],[480,94]],
+      winter?'#425d62':'#426857')
+    poly([[0,106],[0,91],[29,82],[55,91],[80,78],[114,88],[143,76],
+      [176,91],[213,75],[242,83],[277,74],[307,88],[338,78],[367,87],
+      [405,74],[442,88],[480,76],[480,106]],winter?'#55736c':'#59805a')
+    for(let i=0;i<36;i++) {
+      const x=(i*67+11)%480
+      const y=79+(i*19)%23
+      box(x,y,3,7,winter?'#385857':'#345d48')
+      box(x-3,y+1,9,3,winter?'#42675f':'#42734f')
+    }
+
+    // Galerías acristaladas, tejados de pizarra y fachadas estrechas del paseo.
+    const facades=[
+      {x:0,w:37,top:101,tint:'#ddd8c9',roof:'#354657',gallery:false},
+      {x:37,w:45,top:84,tint:'#eee8d8',roof:'#39495b',gallery:true},
+      {x:82,w:50,top:73,tint:'#e6e5db',roof:'#364353',gallery:true},
+      {x:132,w:49,top:91,tint:'#ddd5ca',roof:'#4b4951',gallery:true},
+      {x:299,w:45,top:89,tint:'#efede2',roof:'#3f4a58',gallery:true},
+      {x:344,w:51,top:74,tint:'#e8e7df',roof:'#3b4552',gallery:true},
+      {x:395,w:47,top:88,tint:'#ded9ca',roof:'#424551',gallery:true},
+      {x:442,w:38,top:80,tint:'#e7e4d8',roof:'#3c4652',gallery:true},
+    ]
+    for(const building of facades) {
+      const {x,w,top,tint,roof,gallery}=building
+      box(x+1,top,w-2,180-top,tint)
+      box(x+w-4,top+2,3,178-top,'#b4b5ad')
+      box(x,top-5,w,5,roof)
+      poly([[x+2,top-5],[x+10,top-14],[x+w-11,top-14],[x+w-2,top-5]],roof)
+      box(x+7,top-11,w-14,2,'#778087')
+      for(let row=0;row<3;row++) {
+        const wy=top+8+row*24
+        if(wy>152) break
+        box(x+3,wy-3,w-7,1,'#b5b4ac')
+        const columns=gallery?3:2
+        const width=(w-8)/columns
+        for(let col=0;col<columns;col++) {
+          const wx=x+4+col*width
+          box(wx,wy,width-2,17,'#7c9eac')
+          box(wx+1,wy+1,width-4,6,winter?'#b8cac8':'#d6e5d7')
+          box(wx+1,wy+8,width-4,8,'#607e89')
+          box(wx+1,wy+10,Math.max(1,width/3),5,'#9fb5b4')
+          box(wx+Math.floor(width/2),wy,1,17,'#f8f3e8')
+          box(wx,wy+8,width-2,1,'#f7f1e4')
+          box(wx-1,wy+17,width,2,'#faf4e5')
+        }
+      }
+      box(x+2,163,w-5,2,'#aaa9a1')
+      for(let col=0;col<2;col++) {
+        const wx=x+5+col*(w-8)/2
+        box(wx,166,(w-12)/2,12,'#586b6c')
+        box(wx+1,167,(w-14)/2,4,'#a4babc')
+      }
+      box(x,177,w,3,'#8e928c')
+    }
+
+    // Sillería, pináculos y escudo de la Puerta de Carlos V.
+    box(179,75,122,107,'#454e50')
+    box(182,73,116,108,'#a5a598')
+    box(184,75,112,105,'#b9b8a8')
+    box(187,79,106,98,'#aead9f')
+    for(let row=0;row<9;row++) {
+      const by=80+row*11
+      box(184,by,112,1,row%2?'#8f9189':'#d0cdbb')
+      for(let col=0;col<7;col++) {
+        const bx=187+col*17+(row%2)*8
+        if(bx<294) box(bx,by+2,1,7,'#8e918a')
+      }
+    }
+    for(let i=0;i<115;i++) {
+      const x=185+(i*73+Math.floor(i/7)*11)%109
+      const y=82+(i*37+Math.floor(i/9)*7)%94
+      if(x>214 && x<266 && y>127) continue
+      box(x,y,i%5===0?3:1,1,i%3===0?'#d5d0bd':'#8c9088')
+    }
+    box(176,69,128,5,'#777e78')
+    box(178,72,124,3,'#d7d2bd')
+    box(184,64,112,6,'#a5a79a')
+    box(181,59,118,5,'#bcbbaa')
+    for(const x of [190,218,263,289]) {
+      box(x-5,57,10,9,'#92978e')
+      box(x-3,51,6,8,'#aaa99a')
+      poly([[x-3,51],[x,43],[x+3,51]],'#838b84')
+      box(x-7,64,14,3,'#d1cbb8')
+    }
+    for(const x of [204,278]) {
+      box(x-3,83,6,13,'#898d84')
+      box(x-1,83,2,10,'#4e5a56')
+      box(x-4,81,8,2,'#d0cab7')
+    }
+    box(228,87,24,3,'#777f76')
+    poly([[224,94],[240,87],[256,94]],'#d0cabb')
+    box(227,95,26,2,'#8b8e84')
+    box(232,99,16,19,'#777f78')
+    box(234,100,12,16,'#c4c0ac')
+    box(239,101,2,12,'#787f75')
+    box(236,106,8,2,'#858d82')
+    box(229,118,22,3,'#d5d0bc')
+    box(222,123,36,2,'#8f9289')
+
+    // Arco con jambas iluminadas y un segundo vano al fondo del paso.
+    for(let x=213;x<=267;x++) {
+      const nx=(x-240)/27
+      const archTop=150-25*Math.sqrt(Math.max(0,1-nx*nx))
+      box(x,archTop,1,183-archTop,'#62675f')
+    }
+    for(let x=217;x<=263;x++) {
+      const nx=(x-240)/23
+      const archTop=153-23*Math.sqrt(Math.max(0,1-nx*nx))
+      box(x,archTop,1,183-archTop,'#343f3e')
+    }
+    for(let x=222;x<=258;x++) {
+      const nx=(x-240)/18
+      const archTop=154-18*Math.sqrt(Math.max(0,1-nx*nx))
+      box(x,archTop,1,182-archTop,'#1d3036')
+    }
+    box(231,153,18,29,'#53696a')
+    box(234,153,12,22,'#708783')
+    box(237,155,6,17,'#b5b9aa')
+    poly([[234,183],[246,183],[251,178],[229,178]],'#8f8e7f')
+    box(213,148,5,32,'#d1cbbb')
+    box(262,148,5,32,'#8b9088')
+    for(const x of [210,268]) {
+      box(x-5,173,10,7,'#ddd7c3')
+      box(x-3,166,6,8,'#a8a99a')
+    }
+
+    // Acera opuesta, calzada transversal y acera del jugador.
+    box(0,180,480,5,'#8d948c')
+    box(0,184,480,7,winter?'#aab0ab':'#c6bba7')
+    for(let x=0;x<480;x+=24) box(x,184,1,7,'#8e9189')
+    box(0,191,480,2,'#e7d9bb')
+    box(0,193,480,74,winter?'#45545e':'#535a60')
+    for(let i=0;i<85;i++) {
+      const x=(i*79+19)%480
+      const y=195+(i*43)%70
+      box(x,y,2+(i%3),1,winter?'#56646c':'#666b6b')
+    }
+    box(0,223,480,2,'#7a7772')
+    for(let x=10;x<480;x+=69) box(x,224,38,2,'#e5d9bb')
+    box(0,263,480,3,'#3b454c')
+    box(0,266,480,5,'#d7c7a8')
+    box(0,271,480,6,winter?'#aaaead':'#b9b4a4')
+    box(0,277,480,43,winter?'#858f8e':'#c3b9a2')
+    for(let x=-15;x<500;x+=43) {
+      box(x,287,38,1,winter?'#707f81':'#a39c8b')
+      box(x+19,277,1,10,winter?'#747f7e':'#ada593')
+    }
+    box(0,294,480,1,winter?'#707b7e':'#a39b89')
+    for(let x=0;x<480;x+=54) box(x+10,295,1,26,winter?'#747f7e':'#ada593')
+
+    // Los coches usan la misma proyección de profundidad que sus colisiones.
+    for(const vehicle of this.gateTraffic) {
+      const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
+      const scale=.55+depth*1.1
+      const cx=240+(vehicle.x-240)*(.24+depth*.76)
+      const cy=190+depth*66
+      const w=vehicle.width*scale
+      const h=20*scale
+      const x=cx-w/2
+      const y=cy-h/2
+      const right=vehicle.speed>0
+      box(x-3,cy+h*.51,w+6,3,'#343e42')
+      box(x+1,y+h*.35,w-2,h*.45,'#1e2b38')
+      box(x+2,y+h*.38,w-4,h*.37,vehicle.color)
+      poly([[x+w*.19,y+h*.39],[x+w*.28,y+h*.06],
+        [x+w*.68,y+h*.06],[x+w*.83,y+h*.39]],'#25384a')
+      poly([[x+w*.29,y+h*.12],[x+w*.46,y+h*.12],
+        [x+w*.46,y+h*.37],[x+w*.22,y+h*.37]],'#8db3ba')
+      poly([[x+w*.51,y+h*.12],[x+w*.67,y+h*.12],
+        [x+w*.79,y+h*.37],[x+w*.51,y+h*.37]],'#b8d5d0')
+      box(x+w*.48,y+h*.12,Math.max(1,scale),h*.29,'#263848')
+      box(x+w*.24,y+h*.45,w*.48,Math.max(1,scale),'#b2d8d1')
+      box(x+w*.5,y+h*.49,1,h*.22,'#41484b')
+      box(x+w*.72,y+h*.48,2,1,'#e6d6ad')
+      const lampX=right?x+w-4:x+1
+      const tailX=right?x+1:x+w-4
+      box(lampX,y+h*.46,3,3,'#fff0bd')
+      box(tailX,y+h*.47,3,3,'#b8444c')
+      box(x+w*.16,cy+h*.18,5*scale,5*scale,'#172436')
+      box(x+w*.72,cy+h*.18,5*scale,5*scale,'#172436')
+      box(x+w*.19,cy+h*.24,2*scale,2*scale,'#98a2a3')
+      box(x+w*.75,cy+h*.24,2*scale,2*scale,'#98a2a3')
+    }
+
+    // La excursión se mueve delante de la puerta, sobre la acera opuesta.
+    for(let index=0;index<this.gateEnemies.length;index++) {
+      const enemy=this.gateEnemies[index]
+      if(enemy.defeated) {
+        if(enemy.hitTimer>0) {
+          const radius=25*(1-enemy.hitTimer/.6)
+          for(let i=0;i<10;i++) {
+            const angle=i*Math.PI/5
+            box(enemy.x+Math.cos(angle)*radius,159+Math.sin(angle)*radius,4,4,
+              ['#ffdb68','#f47f55','#f9f0c2'][i%3])
+          }
+        }
+        continue
+      }
+      const x=enemy.x
+      const bob=Math.round(Math.sin(time*.006+index*2)*2)
+      const y=180+bob
+      const jacket=['#bc8f76','#aab0b5','#b4a181','#9ab0a5'][index]
+      box(x-10,y+2,20,2,'#616d68')
+      box(x-7,y-1,5,10,'#353f4a')
+      box(x+2,y-1,5,10,'#353f4a')
+      box(x-9,y-20,18,20,jacket)
+      box(x-10,y-19,3,13,'#dcba96')
+      box(x+7,y-19,3,13,'#dcba96')
+      box(x-7,y-31,14,12,'#dcb596')
+      box(x-8,y-33,16,4,index%2?'#c3c4bd':'#e3ddd0')
+      box(x-4,y-27,2,2,'#353c45')
+      box(x+3,y-27,2,2,'#353c45')
+      box(x-3,y-4,6,2,'#d6d3c4')
+      if(enemy.photoTimer<0) {
+        box(x+9,y-25,12,8,'#263b4a')
+        box(x+13,y-23,4,4,'#9cb9bf')
+        box(x+20,y-25,2,2,'#f6df92')
+      }
+    }
+    if(this.invulnerable===0 || Math.floor(time/90)%2===0) {
+      const x=this.gateX
+      const y=this.gateY
+      const scale=Phaser.Math.Clamp(.72+(y-170)*.28/110,.72,1)
+      c.save()
+      c.translate(x,y)
+      c.scale(scale,scale)
+      c.translate(-x,-y)
+      box(x-13,y+29,27,3,'#3b4347')
+      box(x-9,y+8,7,18,'#283746')
+      box(x+3,y+8,7,18,'#283746')
+      box(x-12,y+25,10,4,'#1a2636')
+      box(x+2,y+25,10,4,'#1a2636')
+      box(x-13,y-17,26,27,'#b63c47')
+      box(x-10,y-14,20,18,'#e25355')
+      box(x-15,y-14,4,22,'#dbaa87')
+      box(x+11,y-14,4,22,'#dbaa87')
+      box(x-10,y-32,20,16,'#e3b18d')
+      box(x-12,y-36,24,8,'#303342')
+      box(x-8,y-29,3,2,'#253240')
+      box(x+5,y-29,3,2,'#253240')
+      if(this.swingTimer>0) {
+        c.strokeStyle='#ffdb75'
+        c.lineWidth=5
+        c.beginPath()
+        c.arc(x+14,y-17,36,-2.1,.55)
+        c.stroke()
+        box(x+17,y-47,6,43,'#c59962')
+      } else {
+        box(x+18,y-37,6,48,'#c59962')
+        box(x+18,y-37,6,3,'#e9c88b')
+      }
+      c.restore()
+    }
+  }
+
   private drawRain(c: CanvasRenderingContext2D, time: number) {
     if (this.season !== 'winter') return
     c.strokeStyle='rgba(202,226,239,0.65)'
@@ -889,7 +1081,7 @@ export class BootScene extends Phaser.Scene {
     } else if (this.impactTimer === 0) {
       box(28,275,424,35,ink)
       text('↑ ACELERAR   ↓ FRENAR   ← → CRUZAR',240,289,11,'#ffcc6c')
-      text(winter?'NORDÉS  ·  ESPACIO PAUSA  ·  '+Math.floor(d/length*100)+'%':
+      text(winter?'NORDE´S  ·  ESPACIO PAUSA  ·  '+Math.floor(d/length*100)+'%':
         'X BATE   ESPACIO PAUSA   ·   '+Math.floor(d/length*100)+'%',240,304,11)
     }
     if (this.dialogueIndex >= 0 && winter) {
@@ -925,4 +1117,3 @@ export class BootScene extends Phaser.Scene {
     this.surface.refresh()
   }
 }
-

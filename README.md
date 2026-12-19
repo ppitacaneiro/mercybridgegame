@@ -29,14 +29,14 @@ npm run preview
 | Acción | Control |
 | --- | --- |
 | Elegir verano o invierno | `1` o `2`, o tocar una opción del menú |
-| Avanzar y retroceder | `↑` y `↓` |
+| Acelerar y frenar en el puente | `↑` y `↓` |
 | Moverse lateralmente | `←` y `→` |
 | Golpear con el bate | `X` |
 | Iniciar, pausar o continuar un diálogo | `Espacio` |
 | Activar o silenciar el sonido | `M` |
 | Volver al selector de estación | `Esc` |
 
-El personaje avanza automáticamente tras iniciar la partida. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. El arco solo se abre cuando has derrotado a los cuatro miembros de la excursión.
+El personaje avanza automáticamente tras iniciar la partida. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. Los turistas obstaculizan el paso, pero no quitan vidas. El arco solo se abre cuando has derrotado a los cuatro miembros de la excursión.
 
 En pantallas táctiles aparecen botones para moverse, retroceder, usar el bate y pausar. Para probar el juego desde un móvil en la misma red local, inicia Vite con `npm run dev -- --host 0.0.0.0` y abre desde el móvil la dirección de red del ordenador.
 
