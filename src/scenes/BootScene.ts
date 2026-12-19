@@ -310,14 +310,14 @@ export class BootScene extends Phaser.Scene {
           const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
           const vehicleX=240+(vehicle.x-240)*(.24+depth*.76)
           const vehicleY=190+depth*66
-          const carScale=.55+depth*1.1
+          const carScale=.8+depth*1.6
           if(Math.abs(this.gateY-vehicleY)<10*carScale+5 &&
             Math.abs(this.gateX-vehicleX)<vehicle.width*carScale/2+5) {
             this.lives--
             this.gateX=240
             this.gateY=267
             this.gateTargetX=this.gateTargetY=null
-            this.invulnerable=1.6
+            this.invulnerable=2.8
             this.impactTimer=1
             this.audio.collision(vehicle.width>45)
             if(this.lives===0) this.running=false
@@ -544,7 +544,7 @@ export class BootScene extends Phaser.Scene {
     // Los coches usan la misma proyección de profundidad que sus colisiones.
     for(const vehicle of this.gateTraffic) {
       const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
-      const scale=.55+depth*1.1
+      const scale=.8+depth*1.6
       const cx=240+(vehicle.x-240)*(.24+depth*.76)
       const cy=190+depth*66
       const w=vehicle.width*scale
@@ -592,6 +592,10 @@ export class BootScene extends Phaser.Scene {
       const x=enemy.x
       const bob=Math.round(Math.sin(time*.006+index*2)*2)
       const y=180+bob
+      c.save()
+      c.translate(x,y)
+      c.scale(.75,.75)
+      c.translate(-x,-y)
       const jacket=['#bc8f76','#aab0b5','#b4a181','#9ab0a5'][index]
       box(x-10,y+2,20,2,'#616d68')
       box(x-7,y-1,5,10,'#353f4a')
@@ -609,11 +613,12 @@ export class BootScene extends Phaser.Scene {
         box(x+13,y-23,4,4,'#9cb9bf')
         box(x+20,y-25,2,2,'#f6df92')
       }
+      c.restore()
     }
     if(this.invulnerable===0 || Math.floor(time/90)%2===0) {
       const x=this.gateX
       const y=this.gateY
-      const scale=Phaser.Math.Clamp(.72+(y-170)*.28/110,.72,1)
+      const scale=Phaser.Math.Clamp(.56+(y-170)*.19/110,.56,.75)
       c.save()
       c.translate(x,y)
       c.scale(scale,scale)
@@ -646,6 +651,125 @@ export class BootScene extends Phaser.Scene {
     }
   }
 
+  private drawPlaza(time: number) {
+    const c=this.surface.context
+    const box=(x:number,y:number,w:number,h:number,color:string) => {
+      c.fillStyle=color
+      c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
+    }
+    const text=(message:string,x:number,y:number,size:number,color=cream) => {
+      c.fillStyle=color
+      c.font='bold '+size+'px monospace'
+      c.textAlign='center'
+      c.fillText(message,x,y)
+    }
+    // Atardecer de fiesta sobre las galerías de la Plaza Mayor.
+    box(0,0,480,320,'#263751')
+    box(0,31,480,36,'#374968')
+    box(0,67,480,29,'#776979')
+    const houses=[
+      {x:0,w:57,top:69,wall:'#d7d0b9',gallery:true},
+      {x:57,w:51,top:82,wall:'#b7a89d',gallery:false},
+      {x:108,w:58,top:70,wall:'#e5d7bd',gallery:true},
+      {x:166,w:53,top:86,wall:'#c8b49f',gallery:false},
+      {x:219,w:65,top:61,wall:'#e3ddd1',gallery:true},
+      {x:284,w:59,top:75,wall:'#d0b9a2',gallery:true},
+      {x:343,w:77,top:42,wall:'#dedfdb',gallery:true},
+      {x:420,w:60,top:76,wall:'#b39b89',gallery:false},
+    ]
+    for(const house of houses) {
+      const {x,w,top,wall,gallery}=house
+      box(x+1,top,w-2,174-top,wall)
+      box(x+w-4,top+3,3,171-top,'#786d72')
+      box(x,top-5,w,5,'#3c3e4e')
+      box(x+7,top-10,w-14,5,'#424658')
+      for(let row=0;row<3;row++) {
+        const y=top+10+row*24
+        if(y>145) break
+        const cols=gallery?4:2
+        const cell=(w-8)/cols
+        box(x+3,y-3,w-6,2,'#efe5d2')
+        for(let col=0;col<cols;col++) {
+          const wx=x+4+col*cell
+          box(wx,y,cell-2,17,'#485e6b')
+          box(wx+1,y+1,cell-4,6,(row+col)%3?'#d8c897':'#a9c5c4')
+          box(wx+1,y+9,cell-4,7,'#6a858d')
+          box(wx+cell/2,y,1,16,'#f3ead9')
+          box(wx-1,y+17,cell,2,'#f2eadc')
+        }
+      }
+      box(x+3,153,w-6,18,'#394854')
+      box(x+5,156,w-10,7,'#b99f77')
+      box(x,172,w,3,'#68666a')
+    }
+    // Pavimento en perspectiva y estatua sobre su pedestal escalonado.
+    box(0,175,480,145,'#a99d8d')
+    for(let row=0;row<8;row++) {
+      const y=181+row*row*2.7
+      box(0,y,480,1,'#817d77')
+      const step=18+row*8
+      for(let x=(row%2)*step/2;x<480;x+=step) box(x,y,1,step*.42,'#8e8980')
+    }
+    box(207,200,67,6,'#666764')
+    box(212,190,57,12,'#8e8d80')
+    box(217,180,47,11,'#aba899')
+    box(221,156,39,25,'#9b998d')
+    box(225,160,31,15,'#bbb6a4')
+    box(229,164,23,1,'#71776f')
+    box(225,153,31,4,'#d0c9b5')
+    box(233,135,13,19,'#303a3e')
+    box(232,127,7,13,'#303a3e')
+    box(241,127,7,15,'#303a3e')
+    box(234,117,11,12,'#3c4143')
+    box(235,112,9,7,'#3c4143')
+    box(226,134,8,4,'#394143')
+    box(245,134,8,4,'#394143')
+
+    // Vecinos y visitantes llenan la plaza sin tapar la estatua.
+    for(let i=0;i<42;i++) {
+      const x=12+(i*79)%460
+      const row=Math.floor(i/14)
+      const y=194+row*21+Math.sin(time*.002+i)*2
+      if(x>201 && x<279 && y<210) continue
+      const scale=.62+row*.16
+      const color=['#c95b55','#e9ba68','#5a8b98','#7c7294','#d6d3bc'][i%5]
+      box(x-4*scale,y+11*scale,3*scale,8*scale,'#2a3848')
+      box(x+1*scale,y+11*scale,3*scale,8*scale,'#2a3848')
+      box(x-6*scale,y-4*scale,12*scale,15*scale,color)
+      box(x-4*scale,y-13*scale,8*scale,9*scale,'#d9ac8c')
+      box(x-5*scale,y-14*scale,10*scale,3*scale,i%4?'#54464b':'#d0d0c4')
+      if(i%6===0) box(x+6*scale,y-9*scale,3*scale,8*scale,'#f4cb82')
+    }
+    // El jugador entra por la puerta y recibe a la multitud.
+    box(236,265,14,19,'#263848')
+    box(244,265,13,19,'#263848')
+    box(231,241,30,27,'#d44e51')
+    box(235,227,22,17,'#e1ae8d')
+    box(232,223,27,6,'#333a47')
+    box(260,228,5,39,'#c69a66')
+    box(0,0,480,31,ink)
+    text('¡HAS LLEGADO A LA PLAZA MAYOR!',240,20,16,'#ffd77d')
+
+    // Ráfagas de fuegos artificiales escalonadas para mantener la animación.
+    for(let burst=0;burst<4;burst++) {
+      const cycle=((time*.00055+burst*.27)%1+1)%1
+      const radius=7+cycle*37
+      const cx=[70,171,326,411][burst]
+      const cy=[49,58,43,64][burst]
+      const colors=['#ffd86b','#f17e8e','#8fd6e4','#f4be71']
+      for(let ray=0;ray<12;ray++) {
+        const angle=ray*Math.PI/6+burst*.21
+        const x=cx+Math.cos(angle)*radius
+        const y=cy+Math.sin(angle)*radius*.68
+        box(x,y,cycle>.72?2:3,cycle>.72?2:3,colors[burst])
+      }
+      box(cx,cy,3,3,'#fff5ce')
+    }
+    box(28,289,424,23,ink)
+    text('VICTORIA  ·  PUNTOS '+this.score+'  ·  ESPACIO PARA REPETIR',240,305,11)
+    this.surface.refresh()
+  }
+
   private drawRain(c: CanvasRenderingContext2D, time: number) {
     if (this.season !== 'winter') return
     c.strokeStyle='rgba(202,226,239,0.65)'
@@ -671,6 +795,10 @@ export class BootScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     const dt = Math.min(delta, 50) / 1000
+    if (this.phase === 'complete') {
+      this.drawPlaza(time)
+      return
+    }
     if (this.season && this.phase !== 'bridge') {
       this.updateFinalApproach(time, dt)
       return
@@ -694,7 +822,7 @@ export class BootScene extends Phaser.Scene {
       this.lives > 0 && this.impactTimer === 0 && direction !== 0)
     if (moving) {
       const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 5 : 8
-      const speed = Phaser.Math.Clamp(baseSpeed + (accelerating ? 3 : 0) - (slowing ? 2 : 0), 2, 11)
+      const speed = Phaser.Math.Clamp(baseSpeed + (accelerating ? 8 : 0) - (slowing ? 2 : 0), 2, 16)
       this.distance = Phaser.Math.Clamp(this.distance + direction * dt * speed, 0, length)
       this.travel += dt * speed
       if (this.distance === length) {

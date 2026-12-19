@@ -36,7 +36,7 @@ npm run preview
 | Activar o silenciar el sonido | `M` |
 | Volver al selector de estación | `Esc` |
 
-El personaje avanza automáticamente tras iniciar la partida. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. Los turistas obstaculizan el paso, pero no quitan vidas. El arco solo se abre cuando has derrotado a los cuatro miembros de la excursión.
+El personaje avanza automáticamente tras iniciar la partida. Mantén `↑` para acelerar. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. Los turistas obstaculizan el paso, pero no quitan vidas. Tras derrotar a los cuatro miembros de la excursión y cruzar el arco, llegas a la Plaza Mayor para la celebración final.
 
 En pantallas táctiles aparecen botones para moverse, retroceder, usar el bate y pausar. Para probar el juego desde un móvil en la misma red local, inicia Vite con `npm run dev -- --host 0.0.0.0` y abre desde el móvil la dirección de red del ordenador.
 
