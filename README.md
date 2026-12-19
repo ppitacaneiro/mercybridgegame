@@ -31,12 +31,12 @@ npm run preview
 | Elegir verano o invierno | `1` o `2`, o tocar una opción del menú |
 | Acelerar y frenar en el puente | `↑` y `↓` |
 | Moverse lateralmente | `←` y `→` |
-| Golpear con el bate | `X` |
+| Golpear con el bate en verano o el paraguas en invierno | `X` |
 | Iniciar, pausar o continuar un diálogo | `Espacio` |
 | Activar o silenciar el sonido | `M` |
 | Volver al selector de estación | `Esc` |
 
-La protagonista camina despacio al iniciar la partida y su border collie corre a su lado. Mantén `↑` para acelerar. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. Los coches entran desde los laterales y los turistas obstaculizan el paso, pero no quitan vidas. Tras derrotar a los cuatro miembros de la excursión y cruzar el arco, llegas a la Plaza Mayor para la celebración final.
+La protagonista, vestida con vaqueros y chupa de cuero negra, camina despacio al iniciar la partida y su border collie corre a su lado. Mantén `↑` para acelerar. En invierno el Nordés la empuja hacia la derecha y reduce su velocidad. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. En verano cruzan coches y estorban turistas; en invierno pasan tronos de Semana Santa y cofrades con capuchón. Tras superar a los cuatro personajes que custodian la puerta y cruzar el arco, llegas a la Plaza Mayor.
 
 En pantallas táctiles aparecen botones para moverse, retroceder, usar el bate y pausar. Para probar el juego desde un móvil en la misma red local, inicia Vite con `npm run dev -- --host 0.0.0.0` y abre desde el móvil la dirección de red del ordenador.
 

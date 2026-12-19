@@ -79,6 +79,11 @@ export class BootScene extends Phaser.Scene {
     this.keys = this.input.keyboard!.createCursorKeys()
     const chooseSeason = (season: Season) => {
       this.season = season
+      const attackButton=document.querySelector<HTMLButtonElement>('#touch-controls button[data-action="bat"]')
+      if(attackButton) {
+        attackButton.textContent=season==='winter'?'PARAGUAS':'BATE'
+        attackButton.setAttribute('aria-label',season==='winter'?'Golpear con el paraguas':'Golpear con el bate')
+      }
       this.resetRun()
       this.started = this.running = true
       this.audio.start()
@@ -135,8 +140,7 @@ export class BootScene extends Phaser.Scene {
       if (!e.repeat) this.audio.toggleMute()
     })
     const swingBat = () => {
-      if (!this.season || this.season === 'winter' && this.phase === 'bridge' ||
-          !this.started || !this.running || this.lives === 0 ||
+      if (!this.season || !this.started || !this.running || this.lives === 0 ||
           this.swingCooldown > 0 || this.impactTimer > 0) return
       this.swingTimer = 0.5
       this.swingCooldown = this.phase === 'gate' ? 0.48 : 0.65
@@ -167,10 +171,11 @@ export class BootScene extends Phaser.Scene {
             Math.abs(pedestrian.lane - this.lane) < 0.72) {
           pedestrian.defeated = true
           this.explosions.push({ z: pedestrian.z, lane: pedestrian.lane, timer: 0.65 })
-          this.pointsEarned = pedestrian.kind === 'jevi' ? 100 : 150
+          this.pointsEarned = pedestrian.kind === 'madrileño' ? 150 : 100
           this.score += this.pointsEarned
           if (pedestrian.kind === 'jevi') this.heavyHits++
-          else this.fodechinchoHits++
+          else if (pedestrian.kind === 'madrileño') this.fodechinchoHits++
+          else this.seloresMet++
           this.pointsTimer = 0.9
           this.audio.explosion()
           break
@@ -233,7 +238,12 @@ export class BootScene extends Phaser.Scene {
       { x: 285, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
     ]
     this.gateBonusAwarded = false
-    this.gateTraffic = [
+    this.gateTraffic = this.season === 'winter' ? [
+      { x: -110, y: 126, speed: 85, width: 65, color: '#b89566' },
+      { x: 620, y: 159, speed: -95, width: 70, color: '#a67c56' },
+      { x: -320, y: 126, speed: 100, width: 60, color: '#c4a06b' },
+      { x: 830, y: 159, speed: -90, width: 68, color: '#a78862' },
+    ] : [
       { x: -90, y: 126, speed: 115, width: 36, color: '#e85b49' },
       { x: 590, y: 159, speed: -155, width: 54, color: '#e8a65a' },
       { x: -310, y: 126, speed: 140, width: 38, color: '#73b5bd' },
@@ -357,21 +367,22 @@ export class BootScene extends Phaser.Scene {
     this.drawRain(c,time)
     if(this.impactTimer>0) {
       box(110,106,260,57,ink)
-      text('¡ATROPELLO!  -1 VIDA',240,130,17,'#ffbf6e')
+      text(winter?'¡CHOQUE CON TRONO!  -1 VIDA':'¡ATROPELLO!  -1 VIDA',240,130,17,'#ffbf6e')
       text('VUELVES A LA ACERA',240,151,12)
     }
     if(this.pointsTimer>0) text(this.gateBonusAwarded?'+500 BONUS':'+'+this.pointsEarned,
       240,220,17,'#ffe178')
     box(0,0,480,34,ink)
     text('PUERTA DE CARLOS V',240,14,14,'#ffcf83')
-    text('VIDAS '+this.lives+'   PUNTOS '+this.score+'   EXCURSIÓN '+
+    text('VIDAS '+this.lives+'   PUNTOS '+this.score+'   '+(winter?'COFRADES ':'EXCURSIÓN ')+
       this.gateEnemies.filter(enemy=>!enemy.defeated).length,240,29,11)
     box(15,295,450,22,ink)
     text(this.phase==='complete'?'¡HAS LLEGADO! · ESPACIO PARA REPETIR':
       this.lives===0?'SIN VIDAS · ESPACIO PARA REINICIAR':
       this.gateEnemies.every(enemy=>enemy.defeated)?
         'PASA BAJO LA PUERTA · BONUS +500':
-        'CRUZA · X BATE · DERROTA A LOS 4',240,310,11)
+        (winter?'CRUZA · X PARAGUAS · DERROTA A LOS 4':
+          'CRUZA · X BATE · DERROTA A LOS 4'),240,310,11)
     this.surface.refresh()
   }
   private drawFinalScene(c: CanvasRenderingContext2D, time: number, winter: boolean) {
@@ -551,6 +562,10 @@ export class BootScene extends Phaser.Scene {
       const cy=190+depth*66
       const w=vehicle.width*scale
       const h=20*scale
+      if(winter) {
+        this.drawTrono(c,cx,cy,w,h,time)
+        continue
+      }
       const x=cx-w/2
       const y=cy-h/2
       const right=vehicle.speed>0
@@ -603,6 +618,22 @@ export class BootScene extends Phaser.Scene {
       c.scale(.75,.75)
       c.translate(-x,-y)
       const jacket=['#bc8f76','#aab0b5','#b4a181','#9ab0a5'][index]
+      if(winter) {
+        const robe=index%2?'#3d3049':'#503542'
+        box(x-11,y+2,22,2,'#616d68')
+        box(x-8,y-18,16,24,robe)
+        box(x-10,y-10,20,3,'#c7af78')
+        box(x-6,y+5,4,5,'#272b38')
+        box(x+2,y+5,4,5,'#272b38')
+        poly([[x-8,y-18],[x,y-42],[x+8,y-18]],robe)
+        box(x-7,y-21,14,6,robe)
+        box(x-5,y-23,3,2,'#f1e7d0')
+        box(x+2,y-23,3,2,'#f1e7d0')
+        box(x+9,y-20,2,28,'#bca065')
+        box(x+8,y-22,4,4,'#f5d894')
+        c.restore()
+        continue
+      }
       box(x-10,y+2,20,2,'#616d68')
       box(x-7,y-1,5,10,'#353f4a')
       box(x+2,y-1,5,10,'#353f4a')
@@ -630,12 +661,14 @@ export class BootScene extends Phaser.Scene {
       c.scale(scale,scale)
       c.translate(-x,-y)
       box(x-13,y+29,27,3,'#3b4347')
-      box(x-9,y+8,7,18,'#283746')
-      box(x+3,y+8,7,18,'#283746')
+      box(x-9,y+8,7,18,'#315477')
+      box(x+3,y+8,7,18,'#315477')
       box(x-12,y+25,10,4,'#1a2636')
       box(x+2,y+25,10,4,'#1a2636')
-      box(x-13,y-17,26,27,'#b63c47')
-      box(x-10,y-14,20,18,'#e25355')
+      box(x-13,y-17,26,27,'#111720')
+      box(x-10,y-14,20,18,'#272c34')
+      box(x-1,y-12,2,18,'#92969a')
+      box(x-8,y-5,16,2,'#14191f')
       box(x-15,y-14,4,22,'#dbaa87')
       box(x+11,y-14,4,22,'#dbaa87')
       box(x-10,y-32,20,16,'#e3b18d')
@@ -651,10 +684,11 @@ export class BootScene extends Phaser.Scene {
         c.beginPath()
         c.arc(x+14,y-17,36,-2.1,.55)
         c.stroke()
-        box(x+17,y-47,6,43,'#c59962')
+        box(x+17,y-47,4,43,winter?'#758597':'#c59962')
+        if(winter) box(x+11,y-49,17,5,'#485c71')
       } else {
-        box(x+18,y-37,6,48,'#c59962')
-        box(x+18,y-37,6,3,'#e9c88b')
+        box(x+18,y-37,winter?4:6,48,winter?'#758597':'#c59962')
+        box(x+17,y-39,winter?8:7,5,winter?'#485c71':'#e9c88b')
       }
       c.restore()
     }
@@ -750,13 +784,15 @@ export class BootScene extends Phaser.Scene {
       if(i%6===0) box(x+6*scale,y-9*scale,3*scale,8*scale,'#f4cb82')
     }
     // El jugador entra por la puerta y recibe a la multitud.
-    box(236,265,14,19,'#263848')
-    box(244,265,13,19,'#263848')
-    box(231,241,30,27,'#d44e51')
+    box(236,265,14,19,'#315477')
+    box(244,265,13,19,'#315477')
+    box(231,241,30,27,'#161b23')
+    box(235,243,22,22,'#30343b')
+    box(245,245,2,18,'#9b9d9a')
     box(235,227,22,17,'#e1ae8d')
     box(232,220,27,8,'#e8bc5c')
     for(const curlX of [233,240,247,254]) box(curlX,218,6,5,'#f5d477')
-    box(260,228,5,39,'#c69a66')
+    box(260,228,5,39,this.season==='winter'?'#687c8b':'#c69a66')
     this.drawCollie(c,279,280,.9,time)
     box(0,0,480,31,ink)
     text('¡HAS LLEGADO A LA PLAZA MAYOR!',240,20,16,'#ffd77d')
@@ -779,6 +815,46 @@ export class BootScene extends Phaser.Scene {
     box(28,289,424,23,ink)
     text('VICTORIA  ·  PUNTOS '+this.score+'  ·  ESPACIO PARA REPETIR',240,305,11)
     this.surface.refresh()
+  }
+
+  private drawTrono(c: CanvasRenderingContext2D, cx: number, cy: number,
+      width: number, height: number, time: number) {
+    const box=(x:number,y:number,w:number,h:number,color:string) => {
+      c.fillStyle=color
+      c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
+    }
+    const x=cx-width/2
+    const y=cy-height/2
+    const unit=height/30
+    const sway=Math.sin(time*.005+cx*.02)*unit
+    box(x-3,cy+height*.48,width+6,3,'#374047')
+    for(let i=0;i<4;i++) {
+      const bearerX=x+width*(.13+i*.24)
+      box(bearerX,cy+height*.13,5*unit,11*unit,'#39333f')
+      box(bearerX+1*unit,cy+height*.45,2*unit,5*unit,'#242b36')
+    }
+    box(x,y+height*.28,width,height*.42,'#513a37')
+    box(x,y+height*.25,width,height*.12,'#c7a35f')
+    box(x+3,y+height*.38,width-6,height*.12,'#a97d4e')
+    box(x,y+height*.63,width,height*.12,'#c8a05a')
+    for(let i=0;i<7;i++) {
+      const ornamentX=x+4+i*(width-8)/6
+      box(ornamentX,y+height*.28,2*unit,height*.4,'#e2bf76')
+      box(ornamentX-1*unit,y+height*.19,4*unit,4*unit,'#b5a56d')
+    }
+    const center=cx+sway
+    box(center-7*unit,y-7*unit,14*unit,15*unit,'#482f47')
+    box(center-5*unit,y-11*unit,10*unit,8*unit,'#c9b9a2')
+    box(center-7*unit,y-14*unit,14*unit,3*unit,'#dbbb6d')
+    box(center-1*unit,y-19*unit,2*unit,8*unit,'#e1c47b')
+    box(center-5*unit,y-16*unit,10*unit,2*unit,'#e1c47b')
+    for(const side of [-1,1]) {
+      const candleX=center+side*width*.32
+      box(candleX,y-5*unit,2*unit,14*unit,'#e8dec7')
+      box(candleX-1*unit,y-8*unit,4*unit,4*unit,'#f8d475')
+    }
+    box(x+width*.13,y+height*.18,8*unit,4*unit,'#815c74')
+    box(x+width*.73,y+height*.18,8*unit,4*unit,'#815c74')
   }
 
   private drawCollie(c: CanvasRenderingContext2D, x: number, feet: number,
@@ -861,7 +937,8 @@ export class BootScene extends Phaser.Scene {
       this.lives > 0 && this.impactTimer === 0 && direction !== 0)
     if (moving) {
       const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 3 : 4
-      const speed = Phaser.Math.Clamp(baseSpeed + (accelerating ? 12 : 0) - (slowing ? 2 : 0), 2, 16)
+      const speed = Phaser.Math.Clamp((baseSpeed + (accelerating ? 12 : 0) -
+        (slowing ? 2 : 0))*(this.season === 'winter' ? .75 : 1), 1.5, 16)
       this.distance = Phaser.Math.Clamp(this.distance + direction * dt * speed, 0, length)
       this.travel += dt * speed
       if (this.distance === length) {
@@ -877,13 +954,18 @@ export class BootScene extends Phaser.Scene {
       ? Number(this.mobileRight) - Number(this.mobileLeft)
       : touch.isDown ? Phaser.Math.Clamp((touch.x - 240) / 95, -1, 1)
       : Number(this.keys.right.isDown) - Number(this.keys.left.isDown)
-    if (this.started && this.lives > 0 && this.impactTimer === 0) this.lane = Phaser.Math.Clamp(this.lane + dir * dt * 2.8, -2.25, 2.25)
+    if (this.started && this.running && this.lives > 0 && this.impactTimer === 0 &&
+        this.dialogueIndex < 0) {
+      const wind=this.season === 'winter' ? .02+.015*Math.sin(time*.0015) : 0
+      this.lane=Phaser.Math.Clamp(this.lane+(dir*2.8+wind)*dt,-2.25,2.25)
+    }
     if (this.running) {
       for (const car of this.cars) {
         car.z += car.speed * dt
         if (car.z < this.distance - 8) car.z = Math.min(length, this.distance + 48 + Math.random() * 85)
       }
       for (const pedestrian of this.pedestrians) {
+        if (pedestrian.kind === 'selor' && pedestrian.defeated) continue
         pedestrian.z -= pedestrian.speed * dt
         if (pedestrian.z < this.distance - 6) {
           pedestrian.z = Math.min(length, this.distance + 38 + Math.random() * 75)
@@ -1165,23 +1247,36 @@ export class BootScene extends Phaser.Scene {
     box(x-18,251,36,5,'#393953')
     for(const s of [-1,1]){
       const lift=Math.max(0,stride*s)*12
-      box(x+s*6-4,y-22,8,23-lift,ink)
-      box(x+s*6-4,y-4-lift,9,6,cream)
-      box(x+s*6-4,y-lift,9,3,'#f54b43')
-      box(x+s*14-4,y-38+s*stride*6,8,16,'#a32143')
+      box(x+s*6-4,y-22,8,23-lift,'#315477')
+      box(x+s*6-4,y-4-lift,9,6,'#293b53')
+      box(x+s*6-4,y-lift,9,3,'#191e27')
+      box(x+s*14-4,y-38+s*stride*6,8,16,'#151a22')
       box(x+s*14-3,y-23+s*stride*6,6,6,'#ffb180')
     }
-    box(x-11,y-42,22,25,'#b72140')
-    box(x-10,y-42,20,20,'#ff493c')
-    box(x-11,y-39,22,3,cream)
-    text('7',x,y-24,13)
+    box(x-11,y-42,22,25,'#10151d')
+    box(x-10,y-42,20,20,'#292d34')
+    box(x-1,y-39,2,18,'#8f959a')
+    box(x-10,y-39,20,2,'#141a22')
+    box(x-9,y-27,18,3,'#161b23')
     box(x-10,y-58,20,18,'#d7ad49')
     box(x-8,y-56,16,13,'#edc662')
     for(const curlX of [-11,-6,0,6]) box(x+curlX,y-60,6,6,'#f5d477')
     box(x-11,y-49,5,14,'#e6b751')
     box(x+7,y-49,5,14,'#e6b751')
     box(x-4,y-53,8,2,'#f7e1a3')
-    if (winter) {
+    if (winter && this.swingTimer>0) {
+      c.strokeStyle='#c9e6f0'
+      c.lineWidth=5
+      c.beginPath()
+      c.arc(x+19,y-32,49,-2.05,.36)
+      c.stroke()
+      c.save()
+      c.translate(x+17,y-34)
+      c.rotate(-.9+this.swingTimer*9)
+      box(-3,-48,6,55,'#566b7a')
+      box(-8,-49,16,6,'#a2bbc5')
+      c.restore()
+    } else if (winter) {
       box(x+17,y-49,3,44,'#4e5867')
       c.fillStyle='#445969'
       c.beginPath()
@@ -1251,7 +1346,7 @@ export class BootScene extends Phaser.Scene {
     } else if (this.impactTimer === 0) {
       box(28,275,424,35,ink)
       text('↑ ACELERAR   ↓ FRENAR   ← → CRUZAR',240,289,11,'#ffcc6c')
-      text(winter?'NORDE´S  ·  ESPACIO PAUSA  ·  '+Math.floor(d/length*100)+'%':
+      text(winter?'X PARAGUAS  ·  ESPACIO PAUSA  ·  '+Math.floor(d/length*100)+'%':
         'X BATE   ESPACIO PAUSA   ·   '+Math.floor(d/length*100)+'%',240,304,11)
     }
     if (this.dialogueIndex >= 0 && winter) {
