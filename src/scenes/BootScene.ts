@@ -495,11 +495,14 @@ export class BootScene extends Phaser.Scene {
       if (!this.started) this.audio.start()
       this.started = this.running = true
     }
-    const direction = this.keys.down.isDown || this.mobileBack ? -1 : this.keys.up.isDown ? 1 : this.running ? 1 : 0
+    const accelerating = this.keys.up.isDown
+    const slowing = this.keys.down.isDown || this.mobileBack
+    const direction = this.running || accelerating || slowing ? 1 : 0
     const moving = Boolean(this.season && this.running && this.dialogueIndex < 0 &&
       this.lives > 0 && this.impactTimer === 0 && direction !== 0)
     if (moving) {
-      const speed = direction > 0 && Math.abs(this.lane) < ROAD_EDGE ? 7 : 10
+      const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 5 : 8
+      const speed = Phaser.Math.Clamp(baseSpeed + (accelerating ? 3 : 0) - (slowing ? 2 : 0), 2, 11)
       this.distance = Phaser.Math.Clamp(this.distance + direction * dt * speed, 0, length)
       this.travel += dt * speed
       if (this.distance === length) {
@@ -885,7 +888,7 @@ export class BootScene extends Phaser.Scene {
       text('ESPACIO O TOCA PARA '+(d || this.lives===0?'REPETIR':'CORRER'),240,301,11)
     } else if (this.impactTimer === 0) {
       box(28,275,424,35,ink)
-      text('↑ AVANZAR   ↓ VOLVER   ← → CRUZAR',240,289,11,'#ffcc6c')
+      text('↑ ACELERAR   ↓ FRENAR   ← → CRUZAR',240,289,11,'#ffcc6c')
       text(winter?'NORDÉS  ·  ESPACIO PAUSA  ·  '+Math.floor(d/length*100)+'%':
         'X BATE   ESPACIO PAUSA   ·   '+Math.floor(d/length*100)+'%',240,304,11)
     }
