@@ -2,7 +2,7 @@
 
 Videojuego arcade para navegador ambientado en el puente de la Misericordia de Viveiro. Tienes un minuto para atravesar el puente, cruzar la carretera, superar a quienes bloquean la Puerta de Carlos V y llegar a la Plaza Mayor.
 
-El juego tiene dos versiones. **Verano** incluye jevis y fodechinchos en las aceras. **Invierno** cambia el paisaje por lluvia y viento del Nordés y presenta selores que detienen al jugador para hablarle.
+El juego tiene dos versiones. **Verano** incluye jevis y fodechinchos en las aceras. **Invierno** cambia el paisaje por lluvia y viento del Nordés. Los señores te paran para hablar del tiempo y las señoras con carrito se detienen para ofrecerle una chuche a la perrita.
 
 ## Requisitos
 

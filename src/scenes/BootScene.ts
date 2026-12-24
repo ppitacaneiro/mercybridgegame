@@ -27,24 +27,26 @@ const GATE_GUARD_Y = 180
 // At this position the player's feet are on the far sidewalk, in front of the arch.
 const GATE_BLOCK_Y = 174
 const GATE_GUARD_OFFSETS = [-24, -8, 8, 24] as const
-const GATE_SHOVE_DISTANCE = 22
+const GATE_GUARD_FEET_Y = GATE_GUARD_Y + 7
+const GATE_SHOVE_LANDING_Y = 196
 const GATE_SHOVE_SPEED = 120
 const GATE_SHOVE_RECOVERY_SECONDS = 1
 const GATE_GUARD_CONTACT_WIDTH = 14
+const GATE_GUARD_CONTACT_DEPTH = 6
 const menuSound = new Phaser.Geom.Rectangle(350, 5, 124, 22)
 const summerChoice = new Phaser.Geom.Rectangle(26, 232, 204, 58)
 const winterChoice = new Phaser.Geom.Rectangle(250, 232, 204, 58)
-const summerIntroBack = new Phaser.Geom.Rectangle(22, 278, 166, 34)
-const summerIntroPlay = new Phaser.Geom.Rectangle(204, 278, 254, 34)
+const introBack = new Phaser.Geom.Rectangle(22, 278, 166, 34)
+const introPlay = new Phaser.Geom.Rectangle(204, 278, 254, 34)
 type Vehicle = { z: number; lane: number; speed: number; color: string; kind: 'car' | 'truck' }
-type Pedestrian = { z: number; lane: number; speed: number; sway: number; kind: 'jevi' | 'madrileño' | 'selor'; defeated: boolean; bumped: boolean }
+type Pedestrian = { z: number; lane: number; speed: number; sway: number; kind: 'jevi' | 'madrileño' | 'señor' | 'señora'; defeated: boolean; bumped: boolean }
 type Explosion = { z: number; lane: number; timer: number }
 type Season = 'summer' | 'winter'
-type Phase = 'summer-intro' | 'bridge' | 'gate' | 'complete'
+type Phase = 'intro' | 'bridge' | 'gate' | 'complete'
 type GateEnemy = { x: number; defeated: boolean; hitTimer: number; photoTimer: number }
 type GateVehicle = { x: number; y: number; speed: number; width: number; color: string }
 
-const SELOR_LINES = [
+const SENOR_LINES = [
   ['¡Ollo co Nordés!', 'Hoxe sopra que leva ata os pensamentos.'],
   ['Este vento vén do nordeste.', 'Agarra ben o paraugas, rapaz.'],
   ['Co Nordés, ata a ría se encrespa.', 'Vai amodo pola ponte.'],
@@ -109,7 +111,8 @@ export class BootScene extends Phaser.Scene {
   private score = 0
   private heavyHits = 0
   private fodechinchoHits = 0
-  private seloresMet = 0
+  private senoresMet = 0
+  private senorasMet = 0
   private pedestrianStopMs = 0
   private pedestrianDialogue: { speaker: string; lines: readonly string[] } | null = null
   private swingTimer = 0
@@ -143,12 +146,8 @@ export class BootScene extends Phaser.Scene {
         attackButton.textContent=season==='winter'?'PARAGUAS':'BATE'
         attackButton.setAttribute('aria-label',season==='winter'?'Golpear con el paraguas':'Golpear con el bate')
       }
-      if (season === 'summer') {
-        this.phase = 'summer-intro'
-        this.running = false
-      } else {
-        startRun()
-      }
+      this.phase = 'intro'
+      this.running = false
     }
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (!this.season) {
@@ -158,9 +157,9 @@ export class BootScene extends Phaser.Scene {
         else this.audio.playMusic()
         return
       }
-      if (this.phase === 'summer-intro') {
-        if (summerIntroPlay.contains(pointer.x, pointer.y)) startRun()
-        else if (summerIntroBack.contains(pointer.x, pointer.y)) this.season = null
+      if (this.phase === 'intro') {
+        if (introPlay.contains(pointer.x, pointer.y)) startRun()
+        else if (introBack.contains(pointer.x, pointer.y)) this.season = null
         return
       }
       if (this.phase === 'complete' || this.defeatMessage) {
@@ -178,7 +177,7 @@ export class BootScene extends Phaser.Scene {
     })
     const togglePause = () => {
       if (!this.season) return
-      if (this.phase === 'summer-intro' || this.phase === 'complete' || this.defeatMessage) {
+      if (this.phase === 'intro' || this.phase === 'complete' || this.defeatMessage) {
         startRun()
         return
       }
@@ -194,7 +193,7 @@ export class BootScene extends Phaser.Scene {
       if (event.key === 'Escape') {
         this.season = null
         this.running = false
-      } else if (this.season && this.phase === 'summer-intro' && event.key === 'Enter' && !event.repeat) {
+      } else if (this.season && this.phase === 'intro' && event.key === 'Enter' && !event.repeat) {
         startRun()
       } else if (!this.season && event.key === '1') chooseSeason('summer')
       else if (!this.season && event.key === '2') chooseSeason('winter')
@@ -285,7 +284,8 @@ export class BootScene extends Phaser.Scene {
     this.score = 0
     this.heavyHits = 0
     this.fodechinchoHits = 0
-    this.seloresMet = 0
+    this.senoresMet = 0
+    this.senorasMet = 0
     this.pedestrianStopMs = 0
     this.pedestrianDialogue = null
     this.swingTimer = 0
@@ -319,8 +319,10 @@ export class BootScene extends Phaser.Scene {
     this.waitingPedestrians = []
     this.nextBridgeExitCar = 0
     const winter = this.season === 'winter'
-    const summerKinds = ['jevi', 'madrileño', 'madrileño', 'jevi', 'jevi', 'madrileño', 'madrileño', 'jevi'] as const
-    this.pedestrians = summerKinds.map((kind, index) => {
+    const kinds: readonly Pedestrian['kind'][] = winter
+      ? ['señor', 'señora', 'señora', 'señor', 'señor', 'señora', 'señora', 'señor']
+      : ['jevi', 'madrileño', 'madrileño', 'jevi', 'jevi', 'madrileño', 'madrileño', 'jevi']
+    this.pedestrians = kinds.map((kind, index) => {
       const z = (index + 1) * PEDESTRIAN_GAP
       const side = index % 2 === 0 ? -1 : 1
       // Some walkers keep closer to the curb on each sidewalk.
@@ -330,7 +332,7 @@ export class BootScene extends Phaser.Scene {
         lane: pedestrianLane(side, z, sway),
         speed: 3,
         sway,
-        kind: winter ? 'selor' : kind,
+        kind,
         defeated: false,
         bumped: false,
       }
@@ -431,13 +433,14 @@ export class BootScene extends Phaser.Scene {
 
   private moveGatePlayer(dt: number, forward: boolean) {
     if (this.gateShoveRemaining > 0) {
-      const step = Math.min(this.gateShoveRemaining, GATE_SHOVE_SPEED * dt)
-      this.gateY += step
-      this.gateShoveRemaining -= step
+      this.gateShoveRemaining = Math.max(0, this.gateShoveRemaining - GATE_SHOVE_SPEED * dt)
+      this.gateY = GATE_SHOVE_LANDING_Y - this.gateShoveRemaining
       return
     }
     this.gateShoveCooldown = Math.max(0, this.gateShoveCooldown - dt)
 
+    const previousX = this.gateX
+    const previousY = this.gateY
     const keyboardX=Number(this.keys.right.isDown || this.mobileRight)-
       Number(this.keys.left.isDown || this.mobileLeft)
     const keyboardY=Number(this.keys.down.isDown || this.mobileBack)-
@@ -457,17 +460,27 @@ export class BootScene extends Phaser.Scene {
       }
     }
 
+    const movingForward = this.gateY < previousY
+    const backingAway = this.gateY > previousY
     const fromArchCenter = Math.abs(this.gateX - GATE_ARCH_CENTER)
     if (fromArchCenter <= GATE_ARCH_HALF_WIDTH && this.gateY < GATE_BLOCK_Y &&
         this.gateEnemies.some(enemy => !enemy.defeated)) {
       this.gateY = GATE_BLOCK_Y
       if (this.gateTargetY !== null) this.gateTargetY = this.gatePlayerFeet()
-      if (this.gateShoveCooldown === 0 && this.gateEnemies.some(enemy =>
-        !enemy.defeated && Math.abs(enemy.x - this.gateX) <= GATE_GUARD_CONTACT_WIDTH)) {
-        this.gateShoveRemaining = GATE_SHOVE_DISTANCE
-        this.gateShoveCooldown = GATE_SHOVE_RECOVERY_SECONDS
-        this.gateTargetX = this.gateTargetY = null
-      }
+    }
+
+    if (backingAway || this.gateShoveCooldown > 0 ||
+        Math.abs(this.gatePlayerFeet() - GATE_GUARD_FEET_Y) > GATE_GUARD_CONTACT_DEPTH) return
+
+    const touchesGuard = this.gateEnemies.some(enemy => {
+      const gap = Math.abs(enemy.x - this.gateX)
+      return !enemy.defeated && gap <= GATE_GUARD_CONTACT_WIDTH &&
+        (movingForward || gap < Math.abs(enemy.x - previousX))
+    })
+    if (touchesGuard) {
+      this.gateShoveRemaining = GATE_SHOVE_LANDING_Y - this.gateY
+      this.gateShoveCooldown = GATE_SHOVE_RECOVERY_SECONDS
+      this.gateTargetX = this.gateTargetY = null
     }
   }
 
@@ -497,9 +510,12 @@ export class BootScene extends Phaser.Scene {
   private bumpIntoPedestrian(pedestrian: Pedestrian) {
     pedestrian.bumped = true
     this.pedestrianStopMs = PEDESTRIAN_STOP_MS
-    if (pedestrian.kind === 'selor') {
-      this.pedestrianDialogue = { speaker: 'SELOR', lines: SELOR_LINES[this.seloresMet % SELOR_LINES.length] }
-      this.seloresMet++
+    if (pedestrian.kind === 'señor') {
+      this.pedestrianDialogue = { speaker: 'SEÑOR', lines: SENOR_LINES[this.senoresMet % SENOR_LINES.length] }
+      this.senoresMet++
+    } else if (pedestrian.kind === 'señora') {
+      this.pedestrianDialogue = { speaker: 'SEÑORA', lines: ['Que cadela máis bonita! Toma unha chuche.'] }
+      this.senorasMet++
     } else if (pedestrian.kind === 'jevi') {
       this.pedestrianDialogue = { speaker: 'HEAVY', lines: ['¿Cómo se llega hasta el Resu?'] }
     } else {
@@ -525,7 +541,8 @@ export class BootScene extends Phaser.Scene {
     this.score += this.pointsEarned
     if (target.kind === 'jevi') this.heavyHits++
     else if (target.kind === 'madrileño') this.fodechinchoHits++
-    else this.seloresMet++
+    else if (target.kind === 'señor') this.senoresMet++
+    else this.senorasMet++
     this.pointsTimer = 0.9
     this.audio.explosion()
   }
@@ -939,6 +956,7 @@ export class BootScene extends Phaser.Scene {
 
   private drawPlaza(time: number) {
     const c=this.surface.context
+    const winter = this.season === 'winter'
     const box=(x:number,y:number,w:number,h:number,color:string) => {
       c.fillStyle=color
       c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
@@ -950,9 +968,9 @@ export class BootScene extends Phaser.Scene {
       c.fillText(message,x,y)
     }
     // Atardecer de fiesta sobre las galerías de la Plaza Mayor.
-    box(0,0,480,320,'#263751')
-    box(0,31,480,36,'#374968')
-    box(0,67,480,29,'#776979')
+    box(0,0,480,320,winter?'#253747':'#263751')
+    box(0,31,480,36,winter?'#374d5a':'#374968')
+    box(0,67,480,29,winter?'#59717d':'#776979')
     const houses=[
       {x:0,w:57,top:69,wall:'#d7d0b9',gallery:true},
       {x:57,w:51,top:82,wall:'#b7a89d',gallery:false},
@@ -989,12 +1007,12 @@ export class BootScene extends Phaser.Scene {
       box(x,172,w,3,'#68666a')
     }
     // Pavimento en perspectiva y estatua sobre su pedestal escalonado.
-    box(0,175,480,145,'#a99d8d')
+    box(0,175,480,145,winter?'#737f86':'#a99d8d')
     for(let row=0;row<8;row++) {
       const y=181+row*row*2.7
-      box(0,y,480,1,'#817d77')
+      box(0,y,480,1,winter?'#536672':'#817d77')
       const step=18+row*8
-      for(let x=(row%2)*step/2;x<480;x+=step) box(x,y,1,step*.42,'#8e8980')
+      for(let x=(row%2)*step/2;x<480;x+=step) box(x,y,1,step*.42,winter?'#60717a':'#8e8980')
     }
     box(207,200,67,6,'#666764')
     box(212,190,57,12,'#8e8d80')
@@ -1012,6 +1030,7 @@ export class BootScene extends Phaser.Scene {
     box(245,134,8,4,'#394143')
 
     // Vecinos y visitantes llenan la plaza sin tapar la estatua.
+    const umbrellaColors = ['#385a78','#a55164','#416b68','#79629a','#a98350']
     for(let i=0;i<42;i++) {
       const x=12+(i*79)%460
       const row=Math.floor(i/14)
@@ -1024,7 +1043,18 @@ export class BootScene extends Phaser.Scene {
       box(x-6*scale,y-4*scale,12*scale,15*scale,color)
       box(x-4*scale,y-13*scale,8*scale,9*scale,'#d9ac8c')
       box(x-5*scale,y-14*scale,10*scale,3*scale,i%4?'#54464b':'#d0d0c4')
-      if(i%6===0) box(x+6*scale,y-9*scale,3*scale,8*scale,'#f4cb82')
+      if(winter) {
+        const canopy = umbrellaColors[i%umbrellaColors.length]
+        box(x+2*scale,y-19*scale,2*scale,23*scale,'#273745')
+        box(x-6*scale,y-27*scale,12*scale,3*scale,canopy)
+        box(x-11*scale,y-24*scale,22*scale,4*scale,canopy)
+        box(x-15*scale,y-20*scale,30*scale,5*scale,canopy)
+        box(x-10*scale,y-23*scale,5*scale,2*scale,'#d7e3e1')
+        box(x-15*scale,y-16*scale,30*scale,2*scale,'#253544')
+        box(x+2*scale,y+2*scale,4*scale,3*scale,'#d9ac8c')
+      } else if(i%6===0) {
+        box(x+6*scale,y-9*scale,3*scale,8*scale,'#f4cb82')
+      }
     }
     const elapsed = time - this.plazaArrivalTime
     const playerHop = celebrationHop(elapsed, 10)
@@ -1032,7 +1062,7 @@ export class BootScene extends Phaser.Scene {
     box(230,283,32,3,'#5b5e5a')
     c.save()
     c.translate(0,-playerHop)
-    if (this.season === 'winter') {
+    if (winter) {
       box(236,265,14,19,'#315477')
       box(244,265,13,19,'#315477')
       box(231,241,30,27,'#161b23')
@@ -1044,13 +1074,9 @@ export class BootScene extends Phaser.Scene {
     box(235,227,22,17,'#edc662')
     box(232,220,27,8,'#e8bc5c')
     for(const curlX of [233,240,247,254]) box(curlX,218,6,5,'#f5d477')
-    box(260,228,5,39,this.season==='winter'?'#687c8b':'#c69a66')
+    box(260,228,5,39,winter?'#687c8b':'#c69a66')
     c.restore()
     this.drawCollie(c,279,280,.9,time,dogHop)
-    box(0,0,480,31,ink)
-    text('¡HAS LLEGADO A LA PLAZA MAYOR!',240,20,16,'#ffd77d')
-    text(this.countdown,434,20,14,this.countdownColor)
-
     // Ráfagas de fuegos artificiales escalonadas para mantener la animación.
     for(let burst=0;burst<4;burst++) {
       const cycle=((time*.00055+burst*.27)%1+1)%1
@@ -1066,6 +1092,10 @@ export class BootScene extends Phaser.Scene {
       }
       box(cx,cy,3,3,'#fff5ce')
     }
+    this.drawRain(c,time)
+    box(0,0,480,31,ink)
+    text('¡HAS LLEGADO A LA PLAZA MAYOR!',240,20,16,'#ffd77d')
+    text(this.countdown,434,20,14,this.countdownColor)
     box(28,289,424,23,ink)
     text('VICTORIA  ·  PUNTOS '+this.score+'  ·  ESPACIO PARA REPETIR',240,305,11)
     this.surface.refresh()
@@ -1245,7 +1275,7 @@ export class BootScene extends Phaser.Scene {
     this.surface.refresh()
   }
 
-  private drawSummerIntro() {
+  private drawSeasonIntro(winter: boolean) {
     const c = this.surface.context
     const box = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
@@ -1258,38 +1288,52 @@ export class BootScene extends Phaser.Scene {
       c.fillStyle = color
       c.fillText(label, x, y)
     }
+    const accent = winter ? '#b5dce7' : '#f4bd73'
     const button = (bounds: Phaser.Geom.Rectangle, label: string, primary: boolean) => {
       const {x, y, width, height} = bounds
       box(x + 2, y + 3, width, height, '#10172c')
-      box(x, y, width, height, '#f4bd73')
+      box(x, y, width, height, accent)
       if (!primary) box(x + 2, y + 2, width - 4, height - 4, ink)
       text(label, bounds.centerX, y + 23, 14, primary ? ink : cream, 'center')
     }
 
     this.drawMenuBackdrop()
     box(0, 0, 480, 320, 'rgba(16, 23, 44, .68)')
-    text('VERANO EN VIVEIRO', 240, 34, 26, '#ffb956', 'center')
+    text(winter ? 'INVIERNO EN VIVEIRO' : 'VERANO EN VIVEIRO', 240, 34, 26,
+      winter ? accent : '#ffb956', 'center')
     text('Cruza el puente de la Misericordia y llega a la', 240, 54, 13, cream, 'center')
     text('Plaza Mayor con tu perrita en menos de un minuto.', 240, 70, 13, cream, 'center')
 
     box(22, 80, 436, 155, ink)
-    box(22, 80, 3, 155, '#f4bd73')
-    text('EN EL PUENTE', 34, 96, 12, '#ffcf83')
-    text('Los fodechinchos buscan tapas gratis. Los heavys', 34, 112, 13)
-    text('preguntan por el Resu. Tú no eres la oficina', 34, 128, 13)
-    text('de turismo. Cada pregunta te para dos segundos.', 34, 144, 13)
-    text('Esquívalos y cambia de acera cuando haya obras.', 34, 160, 13)
-    text('Un atropello te quita una vida, pero sigues ahí.', 34, 176, 13)
-    text('PUERTA DE CARLOS V', 34, 195, 12, '#ffcf83')
-    text('Cuatro turistas bloquean el arco. Derríbalos', 34, 211, 13)
-    text('con el bate. Si te empujan, vuelve a la acera.', 34, 227, 13)
+    box(22, 80, 3, 155, accent)
+    text('EN EL PUENTE', 34, 96, 12, winter ? accent : '#ffcf83')
+    const bridgeLines = winter ? [
+      'El Nordés te frena y te empuja a la derecha.',
+      'Los señores te paran para hablar del tiempo.',
+      'Las señoras con carrito traen chuches para',
+      'la perrita. Ella se apunta. El reloj va con prisa.',
+      'Esquívalos o perderás dos segundos por charla.',
+    ] : [
+      'Los fodechinchos buscan tapas gratis. Los heavys',
+      'preguntan por el Resu. Tú no eres la oficina',
+      'de turismo. Cada pregunta te para dos segundos.',
+      'Esquívalos y cambia de acera cuando haya obras.',
+      'Un atropello te quita una vida, pero sigues ahí.',
+    ]
+    bridgeLines.forEach((line, index) => text(line, 34, 112 + index * 16, 13))
+    text('PUERTA DE CARLOS V', 34, 195, 12, winter ? accent : '#ffcf83')
+    text(winter ? 'Cuatro cofrades bloquean el arco. Derríbalos' :
+      'Cuatro turistas bloquean el arco. Derríbalos', 34, 211, 13)
+    text(winter ? 'con el paraguas. Ojo con los tronos al cruzar.' :
+      'con el bate. Si te empujan, vuelve a la acera.', 34, 227, 13)
 
     box(22, 240, 436, 33, ink)
-    text('↑ Acelera   ↓ Frena   ← → Cruza   X Bate', 34, 253, 13)
+    text(winter ? '↑ Acelera   ↓ Frena   ← → Cruza   X Paraguas' :
+      '↑ Acelera   ↓ Frena   ← → Cruza   X Bate', 34, 253, 13)
     text('Espacio para pausar. En móvil, usa los botones.', 34, 267, 12)
 
-    button(summerIntroBack, 'VOLVER · ESC', false)
-    button(summerIntroPlay, 'JUGAR · ESPACIO', true)
+    button(introBack, 'VOLVER · ESC', false)
+    button(introPlay, 'JUGAR · ESPACIO', true)
     this.surface.refresh()
   }
 
@@ -1300,9 +1344,9 @@ export class BootScene extends Phaser.Scene {
       this.drawSeasonMenu()
       return
     }
-    if (this.phase === 'summer-intro') {
+    if (this.phase === 'intro') {
       this.audio.update(dt, true)
-      this.drawSummerIntro()
+      this.drawSeasonIntro(this.season === 'winter')
       return
     }
     if (this.phase === 'complete') {
@@ -1716,22 +1760,36 @@ export class BootScene extends Phaser.Scene {
       const px=240+(pedestrian.lane-shift/108)*p
       const groundY=145+p
       const dark=pedestrian.kind==='jevi'
-      const selor=pedestrian.kind==='selor'
+      const senor=pedestrian.kind==='señor'
+      const senora=pedestrian.kind==='señora'
       const step=Math.sin(time*.008+pedestrian.z)*p*.08
       box(px-p*.13,groundY-p*.23,p*.1,p*.25+step,ink)
       box(px+p*.03,groundY-p*.23,p*.1,p*.25-step,ink)
-      box(px-p*.18,groundY-p*.61,p*.36,p*.39,selor?'#536375':dark?'#161722':'#f2eee2')
+      box(px-p*.18,groundY-p*.61,p*.36,p*.39,senor?'#536375':senora?'#81506c':dark?'#161722':'#f2eee2')
       box(px-p*.12,groundY-p*.84,p*.24,p*.24,'#edb08b')
-      box(px-p*.14,groundY-p*.87,p*.28,p*.1,selor?'#44495a':dark?'#11121d':'#6d4142')
+      box(px-p*.14,groundY-p*.87,p*.28,p*.1,senor?'#44495a':senora?'#c5bfbd':dark?'#11121d':'#6d4142')
       box(px-p*.25,groundY-p*.56,p*.08,p*.27,'#edb08b')
       if (!dark) box(px+p*.17,groundY-p*.56,p*.08,p*.27,'#edb08b')
-      if (selor) {
+      if (senor) {
         box(px-p*.19,groundY-p*.64,p*.38,p*.08,'#28495b')
         box(px-p*.09,groundY-p*.61,p*.18,p*.17,'#c7a582')
         box(px+p*.1,groundY-p*.56,p*.06,p*.3,'#c7a582')
         box(px-p*.18,groundY-p*.26,p*.36,p*.06,'#364c58')
         box(px-p*.19,groundY-p*.03,p*.16,p*.07,'#263746')
         box(px+p*.03,groundY-p*.03,p*.16,p*.07,'#263746')
+      } else if (senora) {
+        box(px-p*.16,groundY-p*.91,p*.13,p*.1,'#c5bfbd')
+        box(px-p*.17,groundY-p*.64,p*.34,p*.08,'#b486a5')
+        box(px-p*.03,groundY-p*.56,p*.06,p*.32,'#633950')
+        const cartX = px + Math.sign(pedestrian.lane) * p * .37
+        box(cartX-p*.16,groundY-p*.4,p*.32,p*.05,'#bbc7c9')
+        box(cartX-p*.025,groundY-p*.4,p*.05,p*.4,'#707e89')
+        box(cartX-p*.145,groundY-p*.29,p*.29,p*.28,'#50353e')
+        box(cartX-p*.12,groundY-p*.26,p*.24,p*.21,'#bd7957')
+        box(cartX-p*.12,groundY-p*.21,p*.24,p*.04,'#f0b37b')
+        box(cartX-p*.025,groundY-p*.26,p*.05,p*.21,'#e3a06b')
+        box(cartX-p*.145,groundY-p*.035,p*.09,p*.09,ink)
+        box(cartX+p*.055,groundY-p*.035,p*.09,p*.09,ink)
       } else if (dark) {
         // Long hair, black clothes, metal band print and studded belt.
         box(px-p*.16,groundY-p*.82,p*.08,p*.37,'#11121d')
@@ -1876,7 +1934,8 @@ export class BootScene extends Phaser.Scene {
     text('VIDAS  '+this.lives,64,46,15,'#ffdb70')
     text('PUNTOS  '+this.score,178,46,15,'#ffffff')
     if (winter) {
-      text('SELORES  '+this.seloresMet,369,46,15,'#a9eeef')
+      text('SEÑORES  '+this.senoresMet,305,46,13,'#a9eeef')
+      text('SEÑORAS  '+this.senorasMet,421,46,13,'#e3bbd5')
     } else {
       text('HEAVYS  '+this.heavyHits,305,46,13,'#ff9b9f')
       text('FODECHINCHOS  '+this.fodechinchoHits,421,46,11,'#a9eeef')
