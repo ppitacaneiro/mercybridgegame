@@ -24,6 +24,15 @@ npm run build
 npm run preview
 ```
 
+## Pruebas
+
+```powershell
+npm ci
+npm test
+```
+
+Las pruebas unitarias cubren las reglas de cruce del puente. Las pruebas de integración abren el juego en Chrome y comprueban la carga, los controles móviles y la disposición de escritorio. En cada `push` a `main`, GitHub Actions ejecuta ambas en Chromium antes de publicar en Pages. Si Chrome no está instalado en tu equipo, instala Chromium con `npx playwright install chromium` y ejecuta `$env:CI=1; npm run test:integration` en PowerShell.
+
 ## Controles
 
 | Acción | Control |

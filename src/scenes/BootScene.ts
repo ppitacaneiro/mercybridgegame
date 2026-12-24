@@ -1,10 +1,7 @@
 import Phaser from 'phaser'
-
+import { advanceBridge, BRIDGE_CROSSINGS, BRIDGE_LENGTH, CROSSING_CLEARANCE, ROAD_EDGE } from '../bridgeRules'
 import { ArcadeAudio } from '../ArcadeAudio'
 
-const BRIDGE_LENGTH = 180
-const BRIDGE_CROSSINGS = [{ z: 54, closedSide: -1 }, { z: 117, closedSide: 1 }] as const
-const CROSSING_CLEARANCE = 8
 const PEDESTRIAN_GAP = 10
 const RUN_LIMIT_MS = 60_000
 const PEDESTRIAN_STOP_MS = 2_000
@@ -13,7 +10,6 @@ const PEDESTRIAN_CONTACT_WIDTH = 0.56
 const BRIDGE_SWING_REACH = 5.5
 const ink = '#18243e'
 const cream = '#fff3ce'
-const ROAD_EDGE = 1.56
 const PAVEMENT_EDGE = 2.75
 const PEDESTRIAN_INNER_LANE = ROAD_EDGE + 0.2
 const PLAYER_DEPTH = 0.15
@@ -1389,12 +1385,10 @@ export class BootScene extends Phaser.Scene {
       const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 3 : 4
       const speed = Phaser.Math.Clamp((baseSpeed + (accelerating ? 12 : 0) -
         (slowing ? 2 : 0))*bridgeSpeedFactor, 1.5, 16)
-      const crossing = BRIDGE_CROSSINGS[this.nextCrossing]
-      const onOpenSide = crossing && this.lane * -crossing.closedSide >= ROAD_EDGE + .16
-      const limit = crossing && !onOpenSide ? Math.max(this.distance, crossing.z) : BRIDGE_LENGTH
-      this.distance = Math.min(limit, this.distance + dt * speed)
+      const step = advanceBridge(this.distance, this.lane, speed, dt, BRIDGE_CROSSINGS[this.nextCrossing])
+      this.distance = step.distance
       this.travel += this.distance - previousDistance + Math.abs(this.lane - previousLane)
-      if (crossing && onOpenSide && this.distance >= crossing.z + CROSSING_CLEARANCE) this.nextCrossing++
+      if (step.crossed) this.nextCrossing++
       if (this.distance === BRIDGE_LENGTH) {
         this.phase = 'gate'
         this.gateX = 380
