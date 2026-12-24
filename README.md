@@ -31,7 +31,8 @@ npm ci
 npm test
 ```
 
-Las pruebas unitarias cubren las reglas de cruce del puente. Las pruebas de integración abren el juego en Chrome y comprueban la carga, los controles móviles y la disposición de escritorio. En cada `push` a `main`, GitHub Actions ejecuta ambas en Chromium antes de publicar en Pages. Si Chrome no está instalado en tu equipo, instala Chromium con `npx playwright install chromium` y ejecuta `$env:CI=1; npm run test:integration` en PowerShell.
+Las pruebas unitarias cubren las reglas de cruce y el tráfico del puente. Las pruebas de integración abren el juego en Chrome y comprueban la carga, los controles móviles y la disposición de escritorio. En cada `push` a `main`, GitHub Actions ejecuta ambas en Chromium antes de publicar en Pages. Si Chrome no está instalado en tu equipo, instala Chromium con `npx playwright install chromium` y ejecuta `$env:CI=1; npm run test:integration` en PowerShell.
+Si el puerto de pruebas está ocupado, puedes elegir otro con `$env:PLAYWRIGHT_PORT=4176; npm test`.
 
 ## Controles
 
@@ -56,6 +57,8 @@ En el primer paso de cebra tendrás que cruzar a la acera derecha y en el segund
 ## Proyecto
 
 El juego utiliza Phaser, TypeScript y Vite. Los gráficos del juego y los efectos de sonido se generan mediante código. El menú incluye una ilustración en pixel art basada en una fotografía del puente de la Misericordia.
+
+`BootScene` coordina la partida y los controles. `BridgeTraffic` gestiona coches y peatones; `GameRenderer` dibuja el menú y las distintas fases a partir del estado de la escena.
 
 La música de fondo es una adaptación de «Catro vellos mariñeiros», con las dos voces de la [partitura de la Folkoteca Galega](https://folkotecagalega.gal/pezas/valses/catro-vellos-marineiros/catro-vellos-marineiros-partitura), un tempo un 10 % más rápido, timbres electrónicos de 8 bits y acompañamiento de bajo y percusión digital. El MIDI original de la partitura se conserva en `src/assets/catro-vellos-marineiros.midi`. El audio se puede regenerar con `node scripts/render-arcade-music.mjs`.
 
