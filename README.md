@@ -1,6 +1,6 @@
-# Mercybridge
+# Mercy Bridge
 
-Videojuego arcade para navegador ambientado en el puente de la Misericordia de Viveiro. El objetivo es avanzar por el puente, cruzar la carretera al llegar a la villa, derrotar a la excursión que bloquea la Puerta de Carlos V y pasar bajo su arco.
+Videojuego arcade para navegador ambientado en el puente de la Misericordia de Viveiro. Tienes un minuto para atravesar el puente, cruzar la carretera, superar a quienes bloquean la Puerta de Carlos V y llegar a la Plaza Mayor.
 
 El juego tiene dos versiones. **Verano** incluye jevis y fodechinchos en las aceras. **Invierno** cambia el paisaje por lluvia y viento del Nordés y presenta selores que detienen al jugador para hablarle.
 
@@ -32,17 +32,25 @@ npm run preview
 | Acelerar y frenar en el puente | `↑` y `↓` |
 | Moverse lateralmente | `←` y `→` |
 | Golpear con el bate en verano o el paraguas en invierno | `X` |
-| Iniciar, pausar o continuar un diálogo | `Espacio` |
-| Activar o silenciar el sonido | `M` |
+| Pausar, reanudar o reiniciar la partida al terminar | `Espacio` |
+| Activar o silenciar el sonido | `M` o el botón de música del menú |
 | Volver al selector de estación | `Esc` |
 
-La protagonista, vestida con vaqueros y chupa de cuero negra, camina despacio al iniciar la partida y su border collie corre a su lado. Mantén `↑` para acelerar. En invierno el Nordés la empuja hacia la derecha y reduce su velocidad. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. En verano cruzan coches y estorban turistas; en invierno pasan tronos de Semana Santa y cofrades con capuchón. Tras superar a los cuatro personajes que custodian la puerta y cruzar el arco, llegas a la Plaza Mayor.
+La protagonista comienza en la acera izquierda del acceso al puente de la Misericordia y camina despacio con su border collie a su lado. Lleva pantalones cortos y camiseta de tiras en verano, y vaqueros y chupa de cuero negra en invierno. Mantén `↑` para acelerar. En invierno el Nordés la empuja hacia la derecha y reduce su velocidad. Frente a la Puerta de Carlos V puedes usar las flechas o tocar un destino en pantalla. En verano cruzan coches y estorban turistas; en invierno pasan tronos de Semana Santa y cofrades con capuchón. Tras superar a los cuatro personajes que custodian la puerta y cruzar el arco, llegas a la Plaza Mayor.
 
-En pantallas táctiles aparecen botones para moverse, retroceder, usar el bate y pausar. Para probar el juego desde un móvil en la misma red local, inicia Vite con `npm run dev -- --host 0.0.0.0` y abre desde el móvil la dirección de red del ordenador.
+En pantallas táctiles aparecen botones para moverse, acelerar, frenar, golpear y pausar. Para probar el juego desde un móvil en la misma red local, inicia Vite con `npm run dev -- --host 0.0.0.0` y abre desde el móvil la dirección de red del ordenador.
+
+Un choque con un vehículo cuesta una vida y la partida continúa desde el lugar del impacto. Si te topas con un peatón, la protagonista se queda quieta durante dos segundos mientras el tráfico y la cuenta atrás siguen en marcha.
+
+En el primer paso de cebra tendrás que cruzar a la acera derecha y en el segundo volver a la izquierda. Los coches que ya están pasando siguen su marcha y los siguientes ceden el paso hasta que superes el desvío.
 
 ## Proyecto
 
-El juego utiliza Phaser, TypeScript y Vite. Los gráficos y el audio se generan mediante código. La música de fondo es un arreglo original de estilo retro inspirado en el aire marinero de «Catro vellos mariñeiros».
+El juego utiliza Phaser, TypeScript y Vite. Los gráficos del juego y los efectos de sonido se generan mediante código. El menú incluye una ilustración en pixel art basada en una fotografía del puente de la Misericordia.
+
+La música de fondo es una adaptación de «Catro vellos mariñeiros», con las dos voces de la [partitura de la Folkoteca Galega](https://folkotecagalega.gal/pezas/valses/catro-vellos-marineiros/catro-vellos-marineiros-partitura), un tempo un 10 % más rápido, timbres electrónicos de 8 bits y acompañamiento de bajo y percusión digital. El MIDI original de la partitura se conserva en `src/assets/catro-vellos-marineiros.midi`. El audio se puede regenerar con `node scripts/render-arcade-music.mjs`.
+
+Partitura procedente de [Folkoteca Galega](https://folkotecagalega.gal), bajo licencia [CC BY-NC 4.0](https://folkotecagalega.gal/licenza), para uso no comercial con reconocimiento de la fuente.
 
 ## Estado
 

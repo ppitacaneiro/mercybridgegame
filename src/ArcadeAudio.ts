@@ -1,9 +1,16 @@
 export class ArcadeAudio {
   private context?: AudioContext
   private noise?: AudioBuffer
-  private step = 0
-  private elapsed = 0
+  private readonly music = new Audio(new URL('./assets/foliada-marinera.wav', import.meta.url).href)
+  private playing = false
+  private windElapsed = 0
   muted = false
+
+  constructor() {
+    this.music.loop = true
+    this.music.volume = .24
+    this.music.preload = 'auto'
+  }
 
   unlock() {
     if (!this.context) {
@@ -19,6 +26,34 @@ export class ArcadeAudio {
   toggleMute() {
     this.muted = !this.muted
     if (!this.muted) this.unlock()
+    this.syncMusic()
+  }
+
+  get musicActive() {
+    return !this.muted && !this.music.paused
+  }
+
+  playMusic() {
+    this.playing = true
+    this.syncMusic()
+  }
+
+  toggleMenuMusic() {
+    if (!this.muted && this.music.paused) {
+      // An explicit gesture also unlocks playback when autoplay was denied.
+      this.playMusic()
+    } else {
+      this.toggleMute()
+    }
+  }
+
+  private syncMusic() {
+    if (this.playing && !this.muted) {
+      // Start on the user's input and resume from the same point after a pause.
+      void this.music.play().catch(() => undefined)
+    } else {
+      this.music.pause()
+    }
   }
 
   private tone(frequency: number, duration: number, volume: number,
@@ -57,48 +92,23 @@ export class ArcadeAudio {
   }
 
   update(dt: number, playing: boolean, windy = false) {
+    if (playing !== this.playing) {
+      this.playing = playing
+      this.syncMusic()
+    }
     if (!playing || !this.context || this.muted) return
-    this.elapsed += dt
-    // Original 3/4 arcade theme, inspired by the nautical character of
-    // "Catro vellos mariñeiros" without reproducing its melody or recordings.
-    const beat = 60/132/2
-    const roots=[110,92.5,73.42,82.41,110,73.42,82.41,110]
-    const chords=[
-      [220,277.18,329.63], [185,220,277.18],
-      [146.83,185,220], [164.81,207.65,246.94],
-      [220,277.18,329.63], [146.83,185,220],
-      [164.81,207.65,246.94], [220,277.18,329.63],
-    ]
-    const melody=[
-      440,0,554.37,659.25,0,554.37,
-      493.88,0,440,554.37,0,440,
-      587.33,0,739.99,659.25,0,587.33,
-      554.37,0,493.88,440,0,0,
-      440,0,554.37,659.25,0,739.99,
-      659.25,0,587.33,554.37,0,440,
-      493.88,0,659.25,587.33,0,554.37,
-      440,0,0,554.37,440,0,
-    ]
-    while (this.elapsed >= beat) {
-      this.elapsed -= beat
-      const step=this.step++%48
-      const bar=Math.floor(step/6)
-      const pulse=step%6
-      if(pulse===0) {
-        this.tone(roots[bar],.38,.05,'sawtooth')
-        this.tone(45,.16,.11,'sine',0,-15)
+    if (windy) {
+      this.windElapsed += dt
+      if (this.windElapsed >= 2.7) {
+        this.windElapsed = 0
+        this.burst(.8,.021,130)
       }
-      if(pulse===3) this.tone(roots[bar]*1.5,.18,.025,'sawtooth')
-      if(pulse%2===1) this.tone(chords[bar][Math.floor(pulse/2)],.15,.019,'square')
-      if(pulse===4) this.burst(.095,.045,1100)
-      if(pulse%2===1) this.burst(.028,.012,5100)
-      if(windy && step%12===0) this.burst(.8,.021,130)
-      if(melody[step]) this.tone(melody[step],.28,.032,'triangle')
     }
   }
 
   start() {
     this.unlock()
+    this.playMusic()
     this.tone(392,.09,.07,'square')
     this.tone(523.25,.16,.07,'square',.1)
   }

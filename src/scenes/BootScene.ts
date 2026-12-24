@@ -2,81 +2,140 @@ import Phaser from 'phaser'
 
 import { ArcadeAudio } from '../ArcadeAudio'
 
-const length = 240
+const BRIDGE_LENGTH = 180
+const BRIDGE_CROSSINGS = [{ z: 54, closedSide: -1 }, { z: 117, closedSide: 1 }] as const
+const CROSSING_CLEARANCE = 8
+const PEDESTRIAN_GAP = 10
+const RUN_LIMIT_MS = 60_000
+const PEDESTRIAN_STOP_MS = 2_000
+const PEDESTRIAN_CONTACT_DEPTH = 0.85
+const PEDESTRIAN_CONTACT_WIDTH = 0.56
+const BRIDGE_SWING_REACH = 5.5
 const ink = '#18243e'
 const cream = '#fff3ce'
 const ROAD_EDGE = 1.56
 const PAVEMENT_EDGE = 2.75
+const PEDESTRIAN_INNER_LANE = ROAD_EDGE + 0.2
 const PLAYER_DEPTH = 0.15
+const START_DISTANCE = -7
+const START_LANE = -2.25
+const GATE_SIDEWALK_Y = 258
+const GATE_CURB_Y = 271
+const GATE_ARCH_CENTER = 240
+const GATE_ARCH_HALF_WIDTH = 27
+const GATE_GUARD_Y = 180
+// At this position the player's feet are on the far sidewalk, in front of the arch.
+const GATE_BLOCK_Y = 174
+const GATE_GUARD_OFFSETS = [-24, -8, 8, 24] as const
+const GATE_SHOVE_DISTANCE = 22
+const GATE_SHOVE_SPEED = 120
+const GATE_SHOVE_RECOVERY_SECONDS = 1
+const GATE_GUARD_CONTACT_WIDTH = 14
+const menuSound = new Phaser.Geom.Rectangle(350, 5, 124, 22)
+const summerChoice = new Phaser.Geom.Rectangle(26, 232, 204, 58)
+const winterChoice = new Phaser.Geom.Rectangle(250, 232, 204, 58)
+const summerIntroBack = new Phaser.Geom.Rectangle(22, 278, 166, 34)
+const summerIntroPlay = new Phaser.Geom.Rectangle(204, 278, 254, 34)
 type Vehicle = { z: number; lane: number; speed: number; color: string; kind: 'car' | 'truck' }
-type Pedestrian = { z: number; lane: number; speed: number; kind: 'jevi' | 'madrileño' | 'selor'; defeated: boolean }
+type Pedestrian = { z: number; lane: number; speed: number; sway: number; kind: 'jevi' | 'madrileño' | 'selor'; defeated: boolean; bumped: boolean }
 type Explosion = { z: number; lane: number; timer: number }
 type Season = 'summer' | 'winter'
-type Phase = 'bridge' | 'gate' | 'complete'
-type GateEnemy = { x: number; defeated: boolean; hitTimer: number; photoTimer: number; direction: number }
+type Phase = 'summer-intro' | 'bridge' | 'gate' | 'complete'
+type GateEnemy = { x: number; defeated: boolean; hitTimer: number; photoTimer: number }
+type GateVehicle = { x: number; y: number; speed: number; width: number; color: string }
+
+const SELOR_LINES = [
+  ['¡Ollo co Nordés!', 'Hoxe sopra que leva ata os pensamentos.'],
+  ['Este vento vén do nordeste.', 'Agarra ben o paraugas, rapaz.'],
+  ['Co Nordés, ata a ría se encrespa.', 'Vai amodo pola ponte.'],
+] as const
+
+const BRIDGE_EXIT_CARS: readonly { arrivalDistance: number; car: Vehicle }[] = [
+  {
+    arrivalDistance: BRIDGE_LENGTH - 29,
+    car: { z: BRIDGE_LENGTH - 14, lane: .78, speed: -5, color: '#73b5bd', kind: 'car' },
+  },
+  {
+    arrivalDistance: BRIDGE_LENGTH - 18,
+    car: { z: BRIDGE_LENGTH - 2, lane: -.78, speed: -5, color: '#e8a65a', kind: 'car' },
+  },
+  {
+    arrivalDistance: BRIDGE_LENGTH - 10,
+    car: { z: BRIDGE_LENGTH - .5, lane: .78, speed: -5, color: '#f7ca70', kind: 'car' },
+  },
+]
+
+function pedestrianLane(side: number, z: number, sway: number) {
+  return side * (PEDESTRIAN_INNER_LANE + sway * (0.5 + 0.5 * Math.sin(z * 0.35 + side)))
+}
+
+function celebrationHop(elapsed: number, height: number) {
+  const progress = Math.min(1, (elapsed % 680) / 420)
+  return Math.round(4 * height * progress * (1 - progress))
+}
 
 export class BootScene extends Phaser.Scene {
   private audio = new ArcadeAudio()
   private season: Season | null = null
   private phase: Phase = 'bridge'
   private gateX = 380
-  private gateY = 258
+  private gateY = GATE_SIDEWALK_Y
   private gateTargetX: number | null = null
   private gateTargetY: number | null = null
-  private gateEnemies: GateEnemy[] = [
-    { x: 195, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
-    { x: 225, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
-    { x: 255, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
-    { x: 285, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
-  ]
+  private gateWaitForUpRelease = false
+  private gateShoveRemaining = 0
+  private gateShoveCooldown = 0
+  private gateEnemies: GateEnemy[] = []
   private gateBonusAwarded = false
-  private gateTraffic = [
-    { x: -90, y: 126, speed: 115, width: 36, color: '#e85b49' },
-    { x: 590, y: 159, speed: -155, width: 54, color: '#e8a65a' },
-    { x: -310, y: 126, speed: 140, width: 38, color: '#73b5bd' },
-    { x: 810, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
-  ]
+  private gateTraffic: GateVehicle[] = []
+  private plazaArrivalTime = 0
   private surface!: Phaser.Textures.CanvasTexture
   private keys!: Phaser.Types.Input.Keyboard.CursorKeys
   private mobileLeft = false
   private mobileRight = false
+  private mobileForward = false
   private mobileBack = false
-  private distance = 0
-  private lane = -2.25
+  private distance = START_DISTANCE
+  private lane = START_LANE
+  private nextCrossing = 0
   private running = false
   private travel = 0
   private started = false
   private lives = 5
+  private remainingMs = RUN_LIMIT_MS
   private invulnerable = 0
   private impactTimer = 0
+  private impactMessage = ''
   private score = 0
   private heavyHits = 0
   private fodechinchoHits = 0
   private seloresMet = 0
-  private dialogueIndex = -1
+  private pedestrianStopMs = 0
+  private pedestrianDialogue: { speaker: string; lines: readonly string[] } | null = null
   private swingTimer = 0
   private swingCooldown = 0
+  private bridgeSwingPending = false
   private pointsTimer = 0
   private pointsEarned = 0
   private explosions: Explosion[] = []
-  private pedestrians: Pedestrian[] = [
-    { z: 22, lane: -2.16, speed: 3, kind: 'jevi', defeated: false },
-    { z: 48, lane: 2.16, speed: 4, kind: 'madrileño', defeated: false },
-    { z: 77, lane: -2.16, speed: 3.5, kind: 'madrileño', defeated: false },
-    { z: 119, lane: 2.16, speed: 3, kind: 'jevi', defeated: false },
-  ]
-  private cars: Vehicle[] = [
-    { z: 42, lane: -0.78, speed: -6, color: '#e85b49', kind: 'car' },
-    { z: 65, lane: 0.78, speed: -5, color: '#ed8b48', kind: 'truck' },
-    { z: 100, lane: 0.78, speed: -8, color: '#f7ca70', kind: 'car' },
-    { z: 137, lane: -0.78, speed: -7, color: '#7ac1c4', kind: 'car' },
-    { z: 194, lane: 0.78, speed: -9, color: '#e85b49', kind: 'car' },
-  ]
+  private pedestrians: Pedestrian[] = []
+  private waitingPedestrians: Pedestrian[] = []
+  private nextBridgeExitCar = 0
+  private cars: Vehicle[] = []
+
+  preload() {
+    this.load.image('intro-bridge', new URL('../assets/puente-misericordia-arcade.png', import.meta.url).href)
+  }
 
   create() {
     this.surface = this.textures.createCanvas('view', 480, 320)!
     this.add.image(0, 0, 'view').setOrigin(0)
     this.keys = this.input.keyboard!.createCursorKeys()
+    const startRun = () => {
+      this.resetRun()
+      this.started = this.running = true
+      this.audio.start()
+    }
     const chooseSeason = (season: Season) => {
       this.season = season
       const attackButton=document.querySelector<HTMLButtonElement>('#touch-controls button[data-action="bat"]')
@@ -84,44 +143,46 @@ export class BootScene extends Phaser.Scene {
         attackButton.textContent=season==='winter'?'PARAGUAS':'BATE'
         attackButton.setAttribute('aria-label',season==='winter'?'Golpear con el paraguas':'Golpear con el bate')
       }
-      this.resetRun()
-      this.started = this.running = true
-      this.audio.start()
+      if (season === 'summer') {
+        this.phase = 'summer-intro'
+        this.running = false
+      } else {
+        startRun()
+      }
     }
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (!this.season) {
-        chooseSeason(pointer.x < 240 ? 'summer' : 'winter')
+        if (menuSound.contains(pointer.x, pointer.y)) this.audio.toggleMenuMusic()
+        else if (summerChoice.contains(pointer.x, pointer.y)) chooseSeason('summer')
+        else if (winterChoice.contains(pointer.x, pointer.y)) chooseSeason('winter')
+        else this.audio.playMusic()
         return
       }
-      if (this.dialogueIndex >= 0) {
-        this.dialogueIndex = -1
-        this.running = true
+      if (this.phase === 'summer-intro') {
+        if (summerIntroPlay.contains(pointer.x, pointer.y)) startRun()
+        else if (summerIntroBack.contains(pointer.x, pointer.y)) this.season = null
         return
       }
+      if (this.phase === 'complete' || this.defeatMessage) {
+        startRun()
+        return
+      }
+      if (this.pedestrianDialogue) return
       if (this.phase === 'gate') {
         this.gateTargetX = pointer.x
         this.gateTargetY = pointer.y
         return
       }
-      if (this.phase === 'complete') {
-        this.resetRun()
-        this.started = this.running = true
-        this.audio.start()
-        return
-      }
-      if (this.impactTimer > 0) return
-      if (this.lives === 0) this.resetRun()
       this.started = this.running = true
       this.audio.start()
     })
     const togglePause = () => {
-      if (!this.season || this.impactTimer > 0) return
-      if (this.dialogueIndex >= 0) {
-        this.dialogueIndex = -1
-        this.running = true
+      if (!this.season) return
+      if (this.phase === 'summer-intro' || this.phase === 'complete' || this.defeatMessage) {
+        startRun()
         return
       }
-      if (this.phase === 'complete' || this.lives === 0) this.resetRun()
+      if (this.pedestrianDialogue) return
       this.started = true
       this.running = !this.running
       if (this.running) this.audio.start()
@@ -133,21 +194,33 @@ export class BootScene extends Phaser.Scene {
       if (event.key === 'Escape') {
         this.season = null
         this.running = false
+      } else if (this.season && this.phase === 'summer-intro' && event.key === 'Enter' && !event.repeat) {
+        startRun()
       } else if (!this.season && event.key === '1') chooseSeason('summer')
       else if (!this.season && event.key === '2') chooseSeason('winter')
     })
     this.input.keyboard!.on('keydown-M', (e: KeyboardEvent) => {
-      if (!e.repeat) this.audio.toggleMute()
+      if (e.repeat) return
+      if (this.season) this.audio.toggleMute()
+      else this.audio.toggleMenuMusic()
     })
     const swingBat = () => {
       if (!this.season || !this.started || !this.running || this.lives === 0 ||
-          this.swingCooldown > 0 || this.impactTimer > 0) return
+          this.swingCooldown > 0 || this.pedestrianDialogue) return
       this.swingTimer = 0.5
       this.swingCooldown = this.phase === 'gate' ? 0.48 : 0.65
       this.audio.swing()
       if (this.phase === 'gate') {
-        const target = this.gateEnemies.find(enemy =>
-          !enemy.defeated && Math.hypot(enemy.x-this.gateX,180-this.gateY)<48)
+        let target: GateEnemy | undefined
+        let closest = 48
+        for (const enemy of this.gateEnemies) {
+          if (enemy.defeated) continue
+          const distance = Math.hypot(enemy.x - this.gateX, GATE_GUARD_Y - this.gateY)
+          if (distance < closest) {
+            closest = distance
+            target = enemy
+          }
+        }
         if (target) {
           target.defeated=true
           target.hitTimer=.6
@@ -165,22 +238,8 @@ export class BootScene extends Phaser.Scene {
         return
       }
       if (this.phase !== 'bridge') return
-      for (const pedestrian of this.pedestrians) {
-        if (!pedestrian.defeated &&
-            Math.abs(pedestrian.z - this.distance - PLAYER_DEPTH) < 3.5 &&
-            Math.abs(pedestrian.lane - this.lane) < 0.72) {
-          pedestrian.defeated = true
-          this.explosions.push({ z: pedestrian.z, lane: pedestrian.lane, timer: 0.65 })
-          this.pointsEarned = pedestrian.kind === 'madrileño' ? 150 : 100
-          this.score += this.pointsEarned
-          if (pedestrian.kind === 'jevi') this.heavyHits++
-          else if (pedestrian.kind === 'madrileño') this.fodechinchoHits++
-          else this.seloresMet++
-          this.pointsTimer = 0.9
-          this.audio.explosion()
-          break
-        }
-      }
+      this.bridgeSwingPending = true
+      this.tryHitBridgePedestrian()
     }
     this.input.keyboard!.on('keydown-X', (e: KeyboardEvent) => {
       if (!e.repeat) swingBat()
@@ -189,10 +248,11 @@ export class BootScene extends Phaser.Scene {
       const action = button.dataset.action
       button.addEventListener('pointerdown', event => {
         event.preventDefault()
-        if (action === 'left' || action === 'right' || action === 'back') {
+        if (action === 'left' || action === 'right' || action === 'forward' || action === 'back') {
           button.setPointerCapture(event.pointerId)
           if (action === 'left') this.mobileLeft = true
           if (action === 'right') this.mobileRight = true
+          if (action === 'forward') this.mobileForward = true
           if (action === 'back') this.mobileBack = true
         }
       })
@@ -204,6 +264,7 @@ export class BootScene extends Phaser.Scene {
         event.preventDefault()
         if (action === 'left') this.mobileLeft = false
         if (action === 'right') this.mobileRight = false
+        if (action === 'forward') this.mobileForward = false
         if (action === 'back') this.mobileBack = false
       }
       button.addEventListener('pointerup', release)
@@ -214,59 +275,259 @@ export class BootScene extends Phaser.Scene {
 
   private resetRun() {
     this.phase = 'bridge'
-    this.distance = 0
-    this.lane = -2.25
+    this.distance = START_DISTANCE
+    this.lane = START_LANE
+    this.nextCrossing = 0
     this.lives = 5
+    this.remainingMs = RUN_LIMIT_MS
     this.invulnerable = 0
     this.impactTimer = 0
     this.score = 0
     this.heavyHits = 0
     this.fodechinchoHits = 0
     this.seloresMet = 0
-    this.dialogueIndex = -1
+    this.pedestrianStopMs = 0
+    this.pedestrianDialogue = null
     this.swingTimer = 0
     this.swingCooldown = 0
+    this.bridgeSwingPending = false
     this.pointsTimer = 0
     this.explosions = []
     this.gateX = 380
-    this.gateY = 258
+    this.gateY = GATE_SIDEWALK_Y
     this.gateTargetX = this.gateTargetY = null
-    this.gateEnemies = [
-      { x: 195, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
-      { x: 225, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
-      { x: 255, defeated: false, hitTimer: 0, photoTimer: 0, direction: 1 },
-      { x: 285, defeated: false, hitTimer: 0, photoTimer: 0, direction: -1 },
-    ]
+    this.gateWaitForUpRelease = false
+    this.gateShoveRemaining = 0
+    this.gateShoveCooldown = 0
+    this.gateEnemies = GATE_GUARD_OFFSETS.map(offset => ({
+      x: GATE_ARCH_CENTER + offset, defeated: false, hitTimer: 0, photoTimer: 0,
+    }))
     this.gateBonusAwarded = false
     this.gateTraffic = this.season === 'winter' ? [
       { x: -110, y: 126, speed: 85, width: 65, color: '#b89566' },
       { x: 620, y: 159, speed: -95, width: 70, color: '#a67c56' },
-      { x: -320, y: 126, speed: 100, width: 60, color: '#c4a06b' },
-      { x: 830, y: 159, speed: -90, width: 68, color: '#a78862' },
+      { x: -370, y: 126, speed: 85, width: 65, color: '#c4a06b' },
     ] : [
-      { x: -90, y: 126, speed: 115, width: 36, color: '#e85b49' },
-      { x: 590, y: 159, speed: -155, width: 54, color: '#e8a65a' },
-      { x: -310, y: 126, speed: 140, width: 38, color: '#73b5bd' },
-      { x: 810, y: 159, speed: -125, width: 36, color: '#e4d7b6' },
+      { x: -100, y: 126, speed: 100, width: 36, color: '#e85b49' },
+      { x: 630, y: 159, speed: -115, width: 38, color: '#73b5bd' },
+      { x: -355, y: 126, speed: 100, width: 36, color: '#e8a65a' },
     ]
-    this.pedestrians = this.season === 'winter' ? [
-      { z: 22, lane: -2.16, speed: 2, kind: 'selor', defeated: false },
-      { z: 55, lane: 2.16, speed: 2.5, kind: 'selor', defeated: false },
-      { z: 91, lane: -2.16, speed: 2, kind: 'selor', defeated: false },
-      { z: 135, lane: 2.16, speed: 2.5, kind: 'selor', defeated: false },
-    ] : [
-      { z: 22, lane: -2.16, speed: 3, kind: 'jevi', defeated: false },
-      { z: 48, lane: 2.16, speed: 4, kind: 'madrileño', defeated: false },
-      { z: 77, lane: -2.16, speed: 3.5, kind: 'madrileño', defeated: false },
-      { z: 119, lane: 2.16, speed: 3, kind: 'jevi', defeated: false },
-    ]
+    this.resetBridgeTraffic()
+  }
+
+  private resetBridgeTraffic() {
+    this.waitingPedestrians = []
+    this.nextBridgeExitCar = 0
+    const winter = this.season === 'winter'
+    const summerKinds = ['jevi', 'madrileño', 'madrileño', 'jevi', 'jevi', 'madrileño', 'madrileño', 'jevi'] as const
+    this.pedestrians = summerKinds.map((kind, index) => {
+      const z = (index + 1) * PEDESTRIAN_GAP
+      const side = index % 2 === 0 ? -1 : 1
+      // Some walkers keep closer to the curb on each sidewalk.
+      const sway = index % 4 < 2 ? 0.06 : 0.38
+      return {
+        z,
+        lane: pedestrianLane(side, z, sway),
+        speed: 3,
+        sway,
+        kind: winter ? 'selor' : kind,
+        defeated: false,
+        bumped: false,
+      }
+    })
     this.cars = [
       { z: 42, lane: -0.78, speed: -6, color: '#e85b49', kind: 'car' },
       { z: 65, lane: 0.78, speed: -5, color: '#ed8b48', kind: 'truck' },
       { z: 100, lane: 0.78, speed: -8, color: '#f7ca70', kind: 'car' },
       { z: 137, lane: -0.78, speed: -7, color: '#7ac1c4', kind: 'car' },
-      { z: 194, lane: 0.78, speed: -9, color: '#e85b49', kind: 'car' },
+      { z: 162, lane: 0.78, speed: -9, color: '#e85b49', kind: 'car' },
+      { z: 21, lane: .78, speed: -5, color: '#86a8b8', kind: 'car' },
     ]
+  }
+
+  private bridgeCarRespawnZ(preferredZ: number) {
+    const nearestZ = this.distance + 22
+    const gap = 14
+    let z = Math.min(preferredZ, BRIDGE_LENGTH - 6)
+    while (z >= nearestZ) {
+      const neighbour = this.cars.find(car => Math.abs(car.z - z) < gap)
+      if (!neighbour) return z
+      z = neighbour.z - gap - 1
+    }
+    return null
+  }
+
+  private spawnBridgeExitCar() {
+    const arrival = BRIDGE_EXIT_CARS[this.nextBridgeExitCar]
+    if (!arrival || this.distance < arrival.arrivalDistance) return
+
+    // Let traffic already on the bridge pass before adding another car here.
+    if (arrival.car.z < this.distance + 8) {
+      this.nextBridgeExitCar++
+    } else if (this.cars.every(car => Math.abs(car.z - arrival.car.z) >= 12)) {
+      this.cars.push({ ...arrival.car })
+      this.nextBridgeExitCar++
+    }
+  }
+
+  private moveBridgeCars(dt: number) {
+    const crossing = BRIDGE_CROSSINGS[this.nextCrossing]
+    if (!crossing || this.distance < crossing.z - 7) {
+      for (const car of this.cars) car.z += car.speed * dt
+      return
+    }
+
+    // Cars that have passed the stop line clear the crossing first.
+    const stopLine = crossing.z + 7
+    const laneStops = new Map<number, number>()
+    for (const car of [...this.cars].sort((a, b) => a.z - b.z)) {
+      if (car.z < stopLine) {
+        car.z += car.speed * dt
+        continue
+      }
+      const laneStop = laneStops.get(car.lane) ?? stopLine
+      car.z = Math.min(car.z, Math.max(laneStop, car.z + car.speed * dt))
+      laneStops.set(car.lane, car.z + 8)
+    }
+  }
+
+  private updateBridgePedestrians(dt: number) {
+    for (const pedestrian of this.pedestrians) {
+      pedestrian.z -= pedestrian.speed * dt
+    }
+
+    // At the same walking speed, the initial order carries through each pass.
+    while (this.pedestrians.length && this.pedestrians[0].z < this.distance - 6) {
+      this.waitingPedestrians.push(this.pedestrians.shift()!)
+    }
+
+    // Near the end, wait until there is room for the next arrival.
+    const nearExit = this.distance >= BRIDGE_LENGTH - 28
+    const clearance = nearExit ? 8 : 14
+    const lastSpawnZ = BRIDGE_LENGTH - (nearExit ? 2 : 6)
+    const tail = this.pedestrians.at(-1)
+    let nextZ = Math.max(this.distance + clearance, (tail?.z ?? -Infinity) + PEDESTRIAN_GAP)
+    while (this.waitingPedestrians.length && nextZ <= lastSpawnZ) {
+      const pedestrian = this.waitingPedestrians.shift()!
+      pedestrian.z = nextZ
+      pedestrian.defeated = false
+      pedestrian.bumped = false
+      this.pedestrians.push(pedestrian)
+      nextZ += PEDESTRIAN_GAP
+    }
+
+    for (const pedestrian of this.pedestrians) {
+      pedestrian.lane = pedestrianLane(Math.sign(pedestrian.lane), pedestrian.z, pedestrian.sway)
+    }
+  }
+
+  private gatePlayerScale() {
+    return Phaser.Math.Clamp(.56+(this.gateY-170)*.19/110,.56,.75)
+  }
+
+  private gatePlayerFeet() {
+    return this.gateY + 29 * this.gatePlayerScale()
+  }
+
+  private moveGatePlayer(dt: number, forward: boolean) {
+    if (this.gateShoveRemaining > 0) {
+      const step = Math.min(this.gateShoveRemaining, GATE_SHOVE_SPEED * dt)
+      this.gateY += step
+      this.gateShoveRemaining -= step
+      return
+    }
+    this.gateShoveCooldown = Math.max(0, this.gateShoveCooldown - dt)
+
+    const keyboardX=Number(this.keys.right.isDown || this.mobileRight)-
+      Number(this.keys.left.isDown || this.mobileLeft)
+    const keyboardY=Number(this.keys.down.isDown || this.mobileBack)-
+      Number(forward && !this.gateWaitForUpRelease)
+    if (keyboardX || keyboardY) {
+      this.gateTargetX=this.gateTargetY=null
+      this.gateX=Phaser.Math.Clamp(this.gateX+keyboardX*95*dt,15,465)
+      this.gateY=Phaser.Math.Clamp(this.gateY+keyboardY*95*dt,170,280)
+    } else if (this.gateTargetX!==null && this.gateTargetY!==null) {
+      const dx=this.gateTargetX-this.gateX
+      const dy=this.gateTargetY-this.gatePlayerFeet()
+      const distance=Math.hypot(dx,dy)
+      if (distance>1) {
+        this.gateX+=dx/distance*Math.min(95*dt,distance)
+        this.gateY+=dy/distance*Math.min(95*dt,distance)
+        this.gateY=Phaser.Math.Clamp(this.gateY,170,280)
+      }
+    }
+
+    const fromArchCenter = Math.abs(this.gateX - GATE_ARCH_CENTER)
+    if (fromArchCenter <= GATE_ARCH_HALF_WIDTH && this.gateY < GATE_BLOCK_Y &&
+        this.gateEnemies.some(enemy => !enemy.defeated)) {
+      this.gateY = GATE_BLOCK_Y
+      if (this.gateTargetY !== null) this.gateTargetY = this.gatePlayerFeet()
+      if (this.gateShoveCooldown === 0 && this.gateEnemies.some(enemy =>
+        !enemy.defeated && Math.abs(enemy.x - this.gateX) <= GATE_GUARD_CONTACT_WIDTH)) {
+        this.gateShoveRemaining = GATE_SHOVE_DISTANCE
+        this.gateShoveCooldown = GATE_SHOVE_RECOVERY_SECONDS
+        this.gateTargetX = this.gateTargetY = null
+      }
+    }
+  }
+
+  private get defeatMessage() {
+    if (this.remainingMs === 0) return 'TIEMPO AGOTADO'
+    return this.lives === 0 ? 'SIN VIDAS' : null
+  }
+
+  private get countdown() {
+    const seconds = Math.ceil(this.remainingMs / 1000)
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  }
+
+  private get countdownColor() {
+    return this.remainingMs <= 10_000 ? '#ff9b9f' : '#ffdb70'
+  }
+
+  private hitVehicle(message: string, heavy: boolean, immunity: number) {
+    this.lives--
+    this.invulnerable = immunity
+    this.impactMessage = message
+    this.impactTimer = 1
+    this.audio.collision(heavy)
+    if (this.lives === 0) this.running = false
+  }
+
+  private bumpIntoPedestrian(pedestrian: Pedestrian) {
+    pedestrian.bumped = true
+    this.pedestrianStopMs = PEDESTRIAN_STOP_MS
+    if (pedestrian.kind === 'selor') {
+      this.pedestrianDialogue = { speaker: 'SELOR', lines: SELOR_LINES[this.seloresMet % SELOR_LINES.length] }
+      this.seloresMet++
+    } else if (pedestrian.kind === 'jevi') {
+      this.pedestrianDialogue = { speaker: 'HEAVY', lines: ['¿Cómo se llega hasta el Resu?'] }
+    } else {
+      this.pedestrianDialogue = { speaker: 'FODECHINCHO', lines: ['¿Dónde ponen tapas gratis?'] }
+    }
+    this.audio.talk()
+  }
+
+  private tryHitBridgePedestrian() {
+    // The first half of the swing can connect with one approaching pedestrian.
+    if (!this.bridgeSwingPending || this.swingTimer <= .25) return
+    const target = this.pedestrians.find(pedestrian => {
+      const gap = pedestrian.z - this.distance - PLAYER_DEPTH
+      return !pedestrian.defeated && gap >= -PEDESTRIAN_CONTACT_DEPTH &&
+        gap <= BRIDGE_SWING_REACH && Math.abs(pedestrian.lane - this.lane) < .72
+    })
+    if (!target) return
+
+    this.bridgeSwingPending = false
+    target.defeated = true
+    this.explosions.push({ z: target.z, lane: target.lane, timer: 0.65 })
+    this.pointsEarned = target.kind === 'madrileño' ? 150 : 100
+    this.score += this.pointsEarned
+    if (target.kind === 'jevi') this.heavyHits++
+    else if (target.kind === 'madrileño') this.fodechinchoHits++
+    else this.seloresMet++
+    this.pointsTimer = 0.9
+    this.audio.explosion()
   }
 
   private updateFinalApproach(time: number, dt: number) {
@@ -287,26 +548,10 @@ export class BootScene extends Phaser.Scene {
     this.pointsTimer=Math.max(0,this.pointsTimer-dt)
     for (const enemy of this.gateEnemies) enemy.hitTimer=Math.max(0,enemy.hitTimer-dt)
     if (this.phase==='gate') {
+      const forward = this.keys.up.isDown || this.mobileForward
+      if (!forward) this.gateWaitForUpRelease=false
       if (this.running && this.lives>0) {
-        const minimumY=170
-        const keyboardX=Number(this.keys.right.isDown || this.mobileRight)-
-          Number(this.keys.left.isDown || this.mobileLeft)
-        const keyboardY=Number(this.keys.down.isDown || this.mobileBack)-
-          Number(this.keys.up.isDown)
-        if (keyboardX || keyboardY) {
-          this.gateTargetX=this.gateTargetY=null
-          this.gateX=Phaser.Math.Clamp(this.gateX+keyboardX*95*dt,15,465)
-          this.gateY=Phaser.Math.Clamp(this.gateY+keyboardY*95*dt,minimumY,280)
-        } else if (this.gateTargetX!==null && this.gateTargetY!==null) {
-          const dx=this.gateTargetX-this.gateX
-          const dy=this.gateTargetY-this.gateY
-          const distance=Math.hypot(dx,dy)
-          if (distance>3) {
-            this.gateX+=dx/distance*Math.min(95*dt,distance)
-            this.gateY+=dy/distance*Math.min(95*dt,distance)
-            this.gateY=Phaser.Math.Clamp(this.gateY,minimumY,280)
-          }
-        }
+        this.moveGatePlayer(dt, forward)
         for (const vehicle of this.gateTraffic) {
           vehicle.x+=vehicle.speed*dt
           const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
@@ -316,46 +561,32 @@ export class BootScene extends Phaser.Scene {
         }
       }
       this.invulnerable=Math.max(0,this.invulnerable-dt)
-      this.impactTimer=Math.max(0,this.impactTimer-dt)
-      if (this.running && this.lives>0 && this.invulnerable===0) {
+      // Compare the player's feet with the traffic's contact point on the street.
+      const playerY=this.gatePlayerFeet()
+      if (this.running && this.lives>0 && this.invulnerable===0 && playerY<GATE_CURB_Y) {
         for(const vehicle of this.gateTraffic) {
           const depth=Phaser.Math.Clamp((vehicle.y-105)/75,0,1)
-          const vehicleX=vehicle.x
-          const vehicleY=190+depth*66
           const carScale=.8+depth*1.6
-          if(Math.abs(this.gateY-vehicleY)<10*carScale+5 &&
-            Math.abs(this.gateX-vehicleX)<vehicle.width*carScale/2+5) {
-            this.lives--
-            this.gateX=240
-            this.gateY=267
-            this.gateTargetX=this.gateTargetY=null
-            this.invulnerable=2.8
-            this.impactTimer=1
-            this.audio.collision(vehicle.width>45)
-            if(this.lives===0) this.running=false
+          const vehicleY=190+depth*66+(winter?12.3:8.6)*carScale
+          const collisionDepth=(winter?7:5)*carScale+3
+          if(Math.abs(playerY-vehicleY)<collisionDepth &&
+            Math.abs(this.gateX-vehicle.x)<vehicle.width*carScale/2+5) {
+            this.hitVehicle(winter?'¡CHOQUE CON TRONO!':'¡ATROPELLO!',winter,2.8)
             break
           }
         }
       }
       if(this.running && this.lives>0) {
-        for(const enemy of this.gateEnemies) {
+        for(const [index, enemy] of this.gateEnemies.entries()) {
           if(enemy.defeated) continue
-          enemy.x+=enemy.direction*(20+Math.sin(time*.002+enemy.x)*15)*dt
-          if(enemy.x<115 || enemy.x>365) enemy.direction*=-1
+          enemy.x = GATE_ARCH_CENTER + GATE_GUARD_OFFSETS[index] + 3 * Math.sin(time * .004 + index)
           enemy.photoTimer+=dt
           if(enemy.photoTimer>1.8) enemy.photoTimer=-.4
         }
       }
-      if (this.running && this.lives>0) {
-        const blocker=this.gateEnemies.find(enemy=>!enemy.defeated &&
-          Math.abs(enemy.x-this.gateX)<18 && this.gateY<207)
-        if(blocker) {
-          this.gateY=207
-          this.gateTargetX=this.gateTargetY=null
-        }
-      }
-      if(this.gateEnemies.every(enemy=>enemy.defeated) &&
-          this.gateY<185 && Math.abs(this.gateX-240)<43 && this.lives>0) {
+      if(this.running && this.gateEnemies.every(enemy=>enemy.defeated) &&
+          this.gateY<GATE_BLOCK_Y && Math.abs(this.gateX-GATE_ARCH_CENTER)<=GATE_ARCH_HALF_WIDTH && this.lives>0) {
+        this.plazaArrivalTime = time
         this.phase='complete'
         this.running=false
         this.audio.finish()
@@ -365,20 +596,27 @@ export class BootScene extends Phaser.Scene {
 
     this.drawFinalScene(c,time,winter)
     this.drawRain(c,time)
+    if (this.phase === 'gate' && this.gateShoveCooldown > 0) {
+      box(173,43,134,25,'#f5ab63')
+      box(175,45,130,21,ink)
+      text('¡EMPUJÓN!',240,60,14,'#ffd77d')
+    }
     if(this.impactTimer>0) {
-      box(110,106,260,57,ink)
-      text(winter?'¡CHOQUE CON TRONO!  -1 VIDA':'¡ATROPELLO!  -1 VIDA',240,130,17,'#ffbf6e')
-      text('VUELVES A LA ACERA',240,151,12)
+      box(110,106,260,32,ink)
+      text(this.impactMessage+'  -1 VIDA',240,127,15,'#ffbf6e')
     }
     if(this.pointsTimer>0) text(this.gateBonusAwarded?'+500 BONUS':'+'+this.pointsEarned,
       240,220,17,'#ffe178')
     box(0,0,480,34,ink)
     text('PUERTA DE CARLOS V',240,14,14,'#ffcf83')
+    text(this.countdown,434,14,14,this.countdownColor)
     text('VIDAS '+this.lives+'   PUNTOS '+this.score+'   '+(winter?'COFRADES ':'EXCURSIÓN ')+
       this.gateEnemies.filter(enemy=>!enemy.defeated).length,240,29,11)
     box(15,295,450,22,ink)
+    const defeat = this.defeatMessage
     text(this.phase==='complete'?'¡HAS LLEGADO! · ESPACIO PARA REPETIR':
-      this.lives===0?'SIN VIDAS · ESPACIO PARA REINICIAR':
+      defeat?`${defeat} · ESPACIO O TOCA PARA REINTENTAR`:
+      this.gateWaitForUpRelease?'SUELTA ↑ Y PÚLSALA CUANDO PUEDAS CRUZAR':
       this.gateEnemies.every(enemy=>enemy.defeated)?
         'PASA BAJO LA PUERTA · BONUS +500':
         (winter?'CRUZA · X PARAGUAS · DERROTA A LOS 4':
@@ -545,7 +783,7 @@ export class BootScene extends Phaser.Scene {
     for(let x=10;x<480;x+=69) box(x,224,38,2,'#e5d9bb')
     box(0,263,480,3,'#3b454c')
     box(0,266,480,5,'#d7c7a8')
-    box(0,271,480,6,winter?'#aaaead':'#b9b4a4')
+    box(0,GATE_CURB_Y,480,6,winter?'#aaaead':'#b9b4a4')
     box(0,277,480,43,winter?'#858f8e':'#c3b9a2')
     for(let x=-15;x<500;x+=43) {
       box(x,287,38,1,winter?'#707f81':'#a39c8b')
@@ -596,7 +834,7 @@ export class BootScene extends Phaser.Scene {
     const companionScale=Phaser.Math.Clamp(.55+(this.gateY-170)*.25/110,.55,.8)
     this.drawCollie(c,companionX,this.gateY+19*companionScale,companionScale,time)
 
-    // La excursión se mueve delante de la puerta, sobre la acera opuesta.
+    // Los cuatro personajes custodian el vano del arco.
     for(let index=0;index<this.gateEnemies.length;index++) {
       const enemy=this.gateEnemies[index]
       if(enemy.defeated) {
@@ -612,7 +850,7 @@ export class BootScene extends Phaser.Scene {
       }
       const x=enemy.x
       const bob=Math.round(Math.sin(time*.006+index*2)*2)
-      const y=180+bob
+      const y=GATE_GUARD_Y+bob
       c.save()
       c.translate(x,y)
       c.scale(.75,.75)
@@ -655,29 +893,34 @@ export class BootScene extends Phaser.Scene {
     if(this.invulnerable===0 || Math.floor(time/90)%2===0) {
       const x=this.gateX
       const y=this.gateY
-      const scale=Phaser.Math.Clamp(.56+(y-170)*.19/110,.56,.75)
+      const scale=this.gatePlayerScale()
       c.save()
       c.translate(x,y)
       c.scale(scale,scale)
       c.translate(-x,-y)
       box(x-13,y+29,27,3,'#3b4347')
-      box(x-9,y+8,7,18,'#315477')
-      box(x+3,y+8,7,18,'#315477')
-      box(x-12,y+25,10,4,'#1a2636')
-      box(x+2,y+25,10,4,'#1a2636')
-      box(x-13,y-17,26,27,'#111720')
-      box(x-10,y-14,20,18,'#272c34')
-      box(x-1,y-12,2,18,'#92969a')
-      box(x-8,y-5,16,2,'#14191f')
-      box(x-15,y-14,4,22,'#dbaa87')
-      box(x+11,y-14,4,22,'#dbaa87')
-      box(x-10,y-32,20,16,'#e3b18d')
+      if (winter) {
+        box(x-9,y+8,7,18,'#315477')
+        box(x+3,y+8,7,18,'#315477')
+        box(x-12,y+25,10,4,'#1a2636')
+        box(x+2,y+25,10,4,'#1a2636')
+        box(x-13,y-17,26,27,'#111720')
+        box(x-10,y-14,20,18,'#272c34')
+        box(x-9,y-9,18,2,'#454952')
+        box(x-9,y+4,18,3,'#14191f')
+        box(x-15,y-14,4,22,'#dbaa87')
+        box(x+11,y-14,4,22,'#dbaa87')
+      } else {
+        this.drawSummerOutfit(c,x,y+29)
+      }
+      box(x-4,y-20,8,7,'#e3b18d')
+      box(x-10,y-34,20,18,'#edc662')
       box(x-11,y-39,22,10,'#d7ad49')
       for(const curlX of [-11,-5,2,8]) box(x+curlX,y-40,6,6,'#f4cf67')
       box(x-12,y-34,5,16,'#e8bc5c')
       box(x+7,y-34,5,16,'#e8bc5c')
-      box(x-8,y-29,3,2,'#253240')
-      box(x+5,y-29,3,2,'#253240')
+      box(x-3,y-33,5,14,'#f3d37d')
+      box(x+3,y-26,3,9,'#d7ad49')
       if(this.swingTimer>0) {
         c.strokeStyle='#ffdb75'
         c.lineWidth=5
@@ -783,19 +1026,30 @@ export class BootScene extends Phaser.Scene {
       box(x-5*scale,y-14*scale,10*scale,3*scale,i%4?'#54464b':'#d0d0c4')
       if(i%6===0) box(x+6*scale,y-9*scale,3*scale,8*scale,'#f4cb82')
     }
-    // El jugador entra por la puerta y recibe a la multitud.
-    box(236,265,14,19,'#315477')
-    box(244,265,13,19,'#315477')
-    box(231,241,30,27,'#161b23')
-    box(235,243,22,22,'#30343b')
-    box(245,245,2,18,'#9b9d9a')
-    box(235,227,22,17,'#e1ae8d')
+    const elapsed = time - this.plazaArrivalTime
+    const playerHop = celebrationHop(elapsed, 10)
+    const dogHop = celebrationHop(Math.max(0, elapsed - 100), 7)
+    box(230,283,32,3,'#5b5e5a')
+    c.save()
+    c.translate(0,-playerHop)
+    if (this.season === 'winter') {
+      box(236,265,14,19,'#315477')
+      box(244,265,13,19,'#315477')
+      box(231,241,30,27,'#161b23')
+      box(235,243,22,22,'#30343b')
+      box(245,245,2,18,'#9b9d9a')
+    } else {
+      this.drawSummerOutfit(c,246,282)
+    }
+    box(235,227,22,17,'#edc662')
     box(232,220,27,8,'#e8bc5c')
     for(const curlX of [233,240,247,254]) box(curlX,218,6,5,'#f5d477')
     box(260,228,5,39,this.season==='winter'?'#687c8b':'#c69a66')
-    this.drawCollie(c,279,280,.9,time)
+    c.restore()
+    this.drawCollie(c,279,280,.9,time,dogHop)
     box(0,0,480,31,ink)
     text('¡HAS LLEGADO A LA PLAZA MAYOR!',240,20,16,'#ffd77d')
+    text(this.countdown,434,20,14,this.countdownColor)
 
     // Ráfagas de fuegos artificiales escalonadas para mantener la animación.
     for(let burst=0;burst<4;burst++) {
@@ -857,8 +1111,32 @@ export class BootScene extends Phaser.Scene {
     box(x+width*.73,y+height*.18,8*unit,4*unit,'#815c74')
   }
 
+  private drawSummerOutfit(c: CanvasRenderingContext2D, x: number, feet: number, stride = 0) {
+    const box = (dx: number, dy: number, w: number, h: number, color: string) => {
+      c.fillStyle = color
+      c.fillRect(Math.round(x + dx), Math.round(feet + dy), w, h)
+    }
+    const skin = '#efb38c'
+    for (const side of [-1, 1]) {
+      const lift = Math.round(Math.max(0, stride * side) * 8)
+      const armY = Math.round(side * stride * 5)
+      box(side * 6 - 3, -15 - lift, 6, 14, skin)
+      box(side * 6 - 4, -4 - lift, 8, 2, '#fff3ce')
+      box(side * 6 - 4, -2 - lift, 9, 4, '#263348')
+      box(side * 6 - 4, -23, 8, 10 - lift, '#355779')
+      box(side * 6 - 4, -15 - lift, 8, 2, '#7090a4')
+      box(side * 12 - 2, -40 + armY, 5, 21, skin)
+    }
+    box(-10, -43, 20, 13, skin)
+    box(-8, -42, 3, 10, '#a44359')
+    box(5, -42, 3, 10, '#a44359')
+    box(-9, -34, 18, 13, '#a44359')
+    box(-9, -25, 18, 4, '#783749')
+    box(-10, -21, 20, 5, '#355779')
+  }
+
   private drawCollie(c: CanvasRenderingContext2D, x: number, feet: number,
-      scale: number, time: number) {
+      scale: number, time: number, hop = 0) {
     const box=(dx:number,dy:number,w:number,h:number,color:string) => {
       c.fillStyle=color
       c.fillRect(Math.round(dx),Math.round(dy),Math.round(w),Math.round(h))
@@ -868,6 +1146,7 @@ export class BootScene extends Phaser.Scene {
     c.translate(x,feet)
     c.scale(scale,scale)
     box(-18,-1,36,3,'#33414b')
+    if (hop) c.translate(0,-hop/scale)
     box(-10,-11,6,12-Math.max(0,step)*4,'#f4eee3')
     box(3,-11,6,12-Math.max(0,-step)*4,'#f4eee3')
     box(-14,-18,28,12,'#f5f2e7')
@@ -878,7 +1157,8 @@ export class BootScene extends Phaser.Scene {
     box(-18,-22,13,13,'#f8f5e9')
     box(-18,-21,6,8,'#252d34')
     box(-18,-28,5,9,'#252d34')
-    box(-10,-27,4,8,'#252d34')
+    box(-10,-27,4,8,'#ddd8ce')
+    box(-10,-27,3,7,'#fffaf0')
     box(-19,-18,3,2,'#192631')
     box(-21,-14,4,3,'#202930')
     box(17,-22-step*3,5,6,'#f8f5e9')
@@ -908,110 +1188,217 @@ export class BootScene extends Phaser.Scene {
     }
   }
 
+  private drawMenuBackdrop() {
+    const c = this.surface.context
+    const bridgeArt = this.textures.get('intro-bridge').getSourceImage() as HTMLImageElement
+    c.save()
+    c.imageSmoothingEnabled = false
+    c.drawImage(bridgeArt, 0, 0, 480, 320)
+    c.restore()
+  }
+
+  private drawSeasonMenu() {
+    const c = this.surface.context
+    const box = (x: number, y: number, w: number, h: number, color: string) => {
+      c.fillStyle = color
+      c.fillRect(x, y, w, h)
+    }
+    const text = (label: string, x: number, y: number, size: number, color = cream) => {
+      c.font = `bold ${size}px monospace`
+      c.textAlign = 'center'
+      c.fillStyle = color
+      c.fillText(label, x, y)
+    }
+
+    this.drawMenuBackdrop()
+
+    const shade = c.createLinearGradient(0, 0, 0, 320)
+    shade.addColorStop(0, 'rgba(16, 23, 44, .96)')
+    shade.addColorStop(.24, 'rgba(16, 23, 44, .68)')
+    shade.addColorStop(.36, 'rgba(16, 23, 44, .08)')
+    shade.addColorStop(.59, 'rgba(16, 23, 44, .04)')
+    shade.addColorStop(.75, 'rgba(16, 23, 44, .72)')
+    shade.addColorStop(1, 'rgba(16, 23, 44, .98)')
+    c.fillStyle = shade
+    c.fillRect(0, 0, 480, 320)
+
+    text('MERCY BRIDGE', 240, 47, 31, '#10172c')
+    text('MERCY BRIDGE', 240, 44, 31, '#ffb956')
+    text('ELIGE UNA ESTACIÓN', 240, 68, 13)
+
+    box(menuSound.x, menuSound.y, menuSound.width, menuSound.height, '#ffb956')
+    box(menuSound.x + 1, menuSound.y + 1, menuSound.width - 2, menuSound.height - 2, '#202d49')
+    const soundLabel = this.audio.muted ? 'M · SILENCIO' : this.audio.musicActive ? 'M · SONIDO' : 'M · ACTIVAR MÚSICA'
+    text(soundLabel, menuSound.centerX, menuSound.y + 14, 10)
+
+    const seasonButton = (bounds: Phaser.Geom.Rectangle, name: string, detail: string, border: string, panel: string, title: string) => {
+      const {x, y, width, height} = bounds
+      box(x + 2, y + 2, width, height, '#10172c')
+      box(x, y, width, height, border)
+      box(x + 3, y + 3, width - 6, height - 6, panel)
+      text(name, bounds.centerX, y + 24, 21, title)
+      text(detail, bounds.centerX, y + 43, 12)
+    }
+    seasonButton(summerChoice, 'VERANO', 'SOL Y RÍA', '#edaa6c', '#384568', '#ffce87')
+    seasonButton(winterChoice, 'INVIERNO', 'LLUVIA Y NORDÉS', '#b9dbe5', '#273b59', '#d8f6ff')
+    text('TOCA UNA OPCIÓN O PULSA 1 / 2', 240, 307, 11)
+    this.surface.refresh()
+  }
+
+  private drawSummerIntro() {
+    const c = this.surface.context
+    const box = (x: number, y: number, w: number, h: number, color: string) => {
+      c.fillStyle = color
+      c.fillRect(x, y, w, h)
+    }
+    const text = (label: string, x: number, y: number, size: number, color = cream,
+        align: CanvasTextAlign = 'left') => {
+      c.font = `bold ${size}px monospace`
+      c.textAlign = align
+      c.fillStyle = color
+      c.fillText(label, x, y)
+    }
+    const button = (bounds: Phaser.Geom.Rectangle, label: string, primary: boolean) => {
+      const {x, y, width, height} = bounds
+      box(x + 2, y + 3, width, height, '#10172c')
+      box(x, y, width, height, '#f4bd73')
+      if (!primary) box(x + 2, y + 2, width - 4, height - 4, ink)
+      text(label, bounds.centerX, y + 23, 14, primary ? ink : cream, 'center')
+    }
+
+    this.drawMenuBackdrop()
+    box(0, 0, 480, 320, 'rgba(16, 23, 44, .68)')
+    text('VERANO EN VIVEIRO', 240, 34, 26, '#ffb956', 'center')
+    text('Cruza el puente de la Misericordia y llega a la', 240, 54, 13, cream, 'center')
+    text('Plaza Mayor con tu perrita en menos de un minuto.', 240, 70, 13, cream, 'center')
+
+    box(22, 80, 436, 155, ink)
+    box(22, 80, 3, 155, '#f4bd73')
+    text('EN EL PUENTE', 34, 96, 12, '#ffcf83')
+    text('Los fodechinchos buscan tapas gratis. Los heavys', 34, 112, 13)
+    text('preguntan por el Resu. Tú no eres la oficina', 34, 128, 13)
+    text('de turismo. Cada pregunta te para dos segundos.', 34, 144, 13)
+    text('Esquívalos y cambia de acera cuando haya obras.', 34, 160, 13)
+    text('Un atropello te quita una vida, pero sigues ahí.', 34, 176, 13)
+    text('PUERTA DE CARLOS V', 34, 195, 12, '#ffcf83')
+    text('Cuatro turistas bloquean el arco. Derríbalos', 34, 211, 13)
+    text('con el bate. Si te empujan, vuelve a la acera.', 34, 227, 13)
+
+    box(22, 240, 436, 33, ink)
+    text('↑ Acelera   ↓ Frena   ← → Cruza   X Bate', 34, 253, 13)
+    text('Espacio para pausar. En móvil, usa los botones.', 34, 267, 12)
+
+    button(summerIntroBack, 'VOLVER · ESC', false)
+    button(summerIntroPlay, 'JUGAR · ESPACIO', true)
+    this.surface.refresh()
+  }
+
   update(time: number, delta: number) {
     const dt = Math.min(delta, 50) / 1000
+    if (!this.season) {
+      this.audio.update(dt, true)
+      this.drawSeasonMenu()
+      return
+    }
+    if (this.phase === 'summer-intro') {
+      this.audio.update(dt, true)
+      this.drawSummerIntro()
+      return
+    }
     if (this.phase === 'complete') {
       this.drawPlaza(time)
       return
     }
-    if (this.season && this.phase !== 'bridge') {
+    if (this.running) {
+      const elapsedMs = this.game.loop.rawDelta
+      this.remainingMs = Math.max(0, this.remainingMs - elapsedMs)
+      this.pedestrianStopMs = Math.max(0, this.pedestrianStopMs - elapsedMs)
+      if (this.pedestrianStopMs === 0) this.pedestrianDialogue = null
+      if (this.remainingMs === 0) this.running = false
+    }
+    this.impactTimer = Math.max(0, this.impactTimer - dt)
+    if (this.phase === 'gate') {
       this.updateFinalApproach(time, dt)
       return
     }
+    const winter = this.season === 'winter'
+    const bridgeSpeedFactor = winter ? .75 : 1
     this.swingTimer = Math.max(0, this.swingTimer - dt)
     this.swingCooldown = Math.max(0, this.swingCooldown - dt)
     this.pointsTimer = Math.max(0, this.pointsTimer - dt)
     for (const explosion of this.explosions) explosion.timer -= dt
     this.explosions = this.explosions.filter(explosion => explosion.timer > 0)
-    this.impactTimer = Math.max(0, this.impactTimer - dt)
-    if (this.season && this.dialogueIndex < 0 && this.impactTimer === 0 &&
-        this.lives > 0 && this.distance < length &&
-        (this.keys.up.isDown || this.keys.down.isDown)) {
-      if (!this.started) this.audio.start()
-      this.started = this.running = true
-    }
-    const accelerating = this.keys.up.isDown
+    const accelerating = this.keys.up.isDown || this.mobileForward
     const slowing = this.keys.down.isDown || this.mobileBack
-    const direction = this.running || accelerating || slowing ? 1 : 0
-    const moving = Boolean(this.season && this.running && this.dialogueIndex < 0 &&
-      this.lives > 0 && this.impactTimer === 0 && direction !== 0)
+    const moving = this.running && this.lives > 0 && !this.pedestrianDialogue
+    const previousDistance = this.distance
+    const previousLane = this.lane
     if (moving) {
+      const touch = this.input.activePointer
+      const dir = this.mobileLeft || this.mobileRight
+        ? Number(this.mobileRight) - Number(this.mobileLeft)
+        : touch.isDown ? Phaser.Math.Clamp((touch.x - 240) / 95, -1, 1)
+        : Number(this.keys.right.isDown) - Number(this.keys.left.isDown)
+      const wind = winter ? .02 + .015 * Math.sin(time * .0015) : 0
+      this.lane = Phaser.Math.Clamp(this.lane + (dir * 2.8 + wind) * dt, -2.25, 2.25)
+
       const baseSpeed = Math.abs(this.lane) < ROAD_EDGE ? 3 : 4
       const speed = Phaser.Math.Clamp((baseSpeed + (accelerating ? 12 : 0) -
-        (slowing ? 2 : 0))*(this.season === 'winter' ? .75 : 1), 1.5, 16)
-      this.distance = Phaser.Math.Clamp(this.distance + direction * dt * speed, 0, length)
-      this.travel += dt * speed
-      if (this.distance === length) {
+        (slowing ? 2 : 0))*bridgeSpeedFactor, 1.5, 16)
+      const crossing = BRIDGE_CROSSINGS[this.nextCrossing]
+      const onOpenSide = crossing && this.lane * -crossing.closedSide >= ROAD_EDGE + .16
+      const limit = crossing && !onOpenSide ? Math.max(this.distance, crossing.z) : BRIDGE_LENGTH
+      this.distance = Math.min(limit, this.distance + dt * speed)
+      this.travel += this.distance - previousDistance + Math.abs(this.lane - previousLane)
+      if (crossing && onOpenSide && this.distance >= crossing.z + CROSSING_CLEARANCE) this.nextCrossing++
+      if (this.distance === BRIDGE_LENGTH) {
         this.phase = 'gate'
         this.gateX = 380
-        this.gateY = 258
+        this.gateY = GATE_SIDEWALK_Y
         this.gateTargetX = this.gateTargetY = null
-        this.invulnerable = 1
+        this.gateWaitForUpRelease = accelerating
+        this.invulnerable = 0
+        this.updateFinalApproach(time, 0)
+        return
       }
-    }
-    const touch = this.input.activePointer
-    const dir = this.mobileLeft || this.mobileRight
-      ? Number(this.mobileRight) - Number(this.mobileLeft)
-      : touch.isDown ? Phaser.Math.Clamp((touch.x - 240) / 95, -1, 1)
-      : Number(this.keys.right.isDown) - Number(this.keys.left.isDown)
-    if (this.started && this.running && this.lives > 0 && this.impactTimer === 0 &&
-        this.dialogueIndex < 0) {
-      const wind=this.season === 'winter' ? .02+.015*Math.sin(time*.0015) : 0
-      this.lane=Phaser.Math.Clamp(this.lane+(dir*2.8+wind)*dt,-2.25,2.25)
     }
     if (this.running) {
-      for (const car of this.cars) {
-        car.z += car.speed * dt
-        if (car.z < this.distance - 8) car.z = Math.min(length, this.distance + 48 + Math.random() * 85)
+      const trafficDt = dt * bridgeSpeedFactor
+      this.moveBridgeCars(trafficDt)
+      for (let index=this.cars.length-1;index>=0;index--) {
+        const car=this.cars[index]
+        if (car.z >= this.distance - 8) continue
+        const preferredZ=this.distance + 44 + Math.random() * 82
+        const respawnZ=this.bridgeCarRespawnZ(preferredZ)
+        if (respawnZ===null) this.cars.splice(index,1)
+        else car.z=respawnZ
       }
-      for (const pedestrian of this.pedestrians) {
-        if (pedestrian.kind === 'selor' && pedestrian.defeated) continue
-        pedestrian.z -= pedestrian.speed * dt
-        if (pedestrian.z < this.distance - 6) {
-          pedestrian.z = Math.min(length, this.distance + 38 + Math.random() * 75)
-          pedestrian.defeated = false
-        }
-      }
+      this.spawnBridgeExitCar()
+      this.updateBridgePedestrians(trafficDt)
     }
     this.invulnerable = Math.max(0, this.invulnerable - dt)
     if (this.running && this.invulnerable === 0) {
       for (const car of this.cars) {
         if (Math.abs(car.z - this.distance - PLAYER_DEPTH) < (car.kind === 'truck' ? 4.5 : 3.2) &&
             Math.abs(car.lane - this.lane) < (car.kind === 'truck' ? 0.67 : 0.5)) {
-          this.lives--
-          this.audio.collision(car.kind === 'truck')
-          if (car.kind === 'truck') {
-            this.distance = 0
-            this.lane = -2.25
-            this.running = false
-            this.impactTimer = 1.8
-            this.invulnerable = 2
-            car.z = 90
-          } else {
-            this.invulnerable = 1.5
-            if (this.lives === 0) this.running = false
-          }
+          const truck = car.kind === 'truck'
+          this.hitVehicle(truck ? '¡IMPACTO DE CAMIÓN!' : '¡CHOQUE CON COCHE!', truck, truck ? 2 : 1.5)
           break
         }
       }
     }
-    if (this.season === 'winter' && this.phase === 'bridge' &&
-        this.running && this.dialogueIndex < 0) {
+    if (this.running && !this.pedestrianDialogue) {
+      this.tryHitBridgePedestrian()
       for (const pedestrian of this.pedestrians) {
-        if (pedestrian.kind === 'selor' && !pedestrian.defeated &&
-            Math.abs(pedestrian.z-this.distance-PLAYER_DEPTH)<2.7 &&
-            Math.abs(pedestrian.lane-this.lane)<0.48) {
-          pedestrian.defeated=true
-          this.dialogueIndex=this.seloresMet%3
-          this.seloresMet++
-          this.running=false
-          this.audio.talk()
+        if (!pedestrian.bumped && !pedestrian.defeated &&
+            Math.abs(pedestrian.z-this.distance-PLAYER_DEPTH)<PEDESTRIAN_CONTACT_DEPTH &&
+            Math.abs(pedestrian.lane-this.lane)<PEDESTRIAN_CONTACT_WIDTH) {
+          this.bumpIntoPedestrian(pedestrian)
           break
         }
       }
     }
-    this.audio.update(dt, this.running && this.impactTimer === 0 &&
-      this.lives > 0 && this.dialogueIndex < 0,this.season==='winter')
+    this.audio.update(dt, this.running, winter)
     const c = this.surface.context
     const box = (x:number,y:number,w:number,h:number,color:string) => {
       c.fillStyle = color
@@ -1024,9 +1411,9 @@ export class BootScene extends Phaser.Scene {
       c.fillText(s,x,y)
     }
     const d = this.distance
-    const left = length - d
+    const left = BRIDGE_LENGTH - d
+    const progress = Phaser.Math.Clamp(d / BRIDGE_LENGTH, 0, 1)
     const shift = this.lane * 55 * Math.min(1,left/18)
-    const winter=this.season === 'winter'
     const sky = winter
       ? ['#263e55','#40586a','#536b79','#718692','#80939b','#9faeb0']
       : ['#4979ba','#609acd','#81bad9','#a4d5e0','#ffd6ab','#ffb18e']
@@ -1072,24 +1459,77 @@ export class BootScene extends Phaser.Scene {
     c.translate(240-shift*zoom*.55,end)
     c.scale(zoom,zoom)
     box(-310,-2,620,6,'#635766')
-    for(let i=-10;i<=10;i++){
-      if(!i) continue
-      const x=i*27-13
-      const h=28+Math.abs(i*17)%19
-      box(x,-h,27,h,winter
-        ? ['#b2b7bc','#d5d8d0','#a2adb8','#d4c7bc','#b8c5c6'][Math.abs(i+3)%5]
-        : ['#edbd91','#fff0d6','#cc7462','#ebdcd0','#e6a862'][Math.abs(i+3)%5])
-      for(let j=0;j<6;j++) box(x+j-1,-h-j,29-j*2,1,winter?'#465563':j===0?ink:'#834654')
-      box(x+17,-h-8,4,6,'#c78567')
-      for(let y=-h+3;y<-9;y+=9){
-        box(x+2,y-1,23,9,'#fff4d9')
-        for(let k=0;k<5;k++) {
-          box(x+3+k*4,y,3,6,'#47607a')
-          box(x+3+k*4,y,3,2,'#91bac6')
+    // Viveiro's continuous white wooden galleries, with closely spaced glass panes.
+    const facades = [
+      {width: 29, height: 45, floors: 3, panes: 5, inset: 2, roof: 'slate'},
+      {width: 37, height: 54, floors: 4, panes: 7, inset: 1, roof: 'slate'},
+      {width: 24, height: 39, floors: 3, panes: 4, inset: 2, roof: 'tile'},
+      {width: 33, height: 48, floors: 4, panes: 6, inset: 1, roof: 'flat'},
+      {width: 27, height: 43, floors: 3, panes: 4, inset: 5, roof: 'slate'},
+      {width: 40, height: 52, floors: 4, panes: 8, inset: 2, roof: 'slate'},
+      {width: 22, height: 34, floors: 2, panes: 4, inset: 2, roof: 'tile'},
+      {width: 32, height: 50, floors: 4, panes: 6, inset: 1, roof: 'flat'},
+      {width: 26, height: 42, floors: 3, panes: 5, inset: 2, roof: 'slate'},
+      {width: 35, height: 55, floors: 4, panes: 7, inset: 2, roof: 'slate'},
+    ]
+    const frame = winter ? '#e1e9e6' : '#fffaf0'
+    const galleryShadow = winter ? '#9aafaf' : '#b4c3bd'
+    const glass = winter ? ['#7994a1','#9aafb3','#67828e'] : ['#9bc0c6','#b6d2d0','#759eaf']
+    for (const side of [-1, 1]) {
+      let offset=15
+      for (let i=0;offset<370;i++) {
+        const facade=facades[(i+(side===1?4:0))%facades.length]
+        const {width:w, height:h, floors, panes, inset, roof}=facade
+        const x=side===-1?-offset-w:offset
+        const top=-h
+        const body=inset>2 ? (winter?'#c5c8c1':'#d7cdbb') : (winter?'#d8dfdc':'#f1ede0')
+        const roofColor=roof==='tile' ? (winter?'#74676a':'#95756a') : (winter?'#465760':'#505f6c')
+        box(x,top,w,h,body)
+        box(x+w-2,top,2,h,galleryShadow)
+
+        if (roof==='flat') {
+          box(x-1,top-3,w+2,4,roofColor)
+          box(x,top-3,w,1,frame)
+        } else {
+          for(let row=0;row<5;row++) {
+            box(x+row-1,top-row-1,w+2-row*2,1,roofColor)
+          }
+          box(x+Math.floor(w*.7),top-6,3,4,body)
         }
-        box(x+1,y+7,25,1,'#946d65')
+        box(x-1,top,w+2,2,frame)
+
+        const galleryX=x+inset
+        const galleryWidth=w-inset*2
+        const upperHeight=h-10
+        for(let floor=0;floor<floors;floor++) {
+          const galleryY=top+2+Math.floor(floor*upperHeight/floors)
+          const nextY=top+2+Math.floor((floor+1)*upperHeight/floors)
+          const galleryHeight=nextY-galleryY-1
+          const glassHeight=Math.max(2,galleryHeight-3)
+          // Projecting gallery frames span the facade almost from side to side.
+          box(galleryX-1,galleryY+1,galleryWidth+2,galleryHeight,galleryShadow)
+          box(galleryX,galleryY,galleryWidth,galleryHeight,frame)
+          for(let pane=0;pane<panes;pane++) {
+            const paneLeft=galleryX+1+Math.round(pane*(galleryWidth-2)/panes)
+            const paneRight=galleryX+1+Math.round((pane+1)*(galleryWidth-2)/panes)
+            box(paneLeft,galleryY+1,paneRight-paneLeft-1,glassHeight,glass[(pane+floor+i)%glass.length])
+          }
+          box(galleryX+1,galleryY+1+Math.floor(glassHeight/2),galleryWidth-2,1,frame)
+          box(galleryX-1,galleryY+galleryHeight-1,galleryWidth+2,1,frame)
+        }
+
+        // A stone ground floor with narrow shop fronts and entrance doors.
+        box(x,-8,w,8,winter?'#aab5b4':'#c6bba8')
+        box(x,-9,w,1,frame)
+        const bayWidth=Math.floor((w-4)/3)
+        for(let bay=0;bay<3;bay++) {
+          const bayX=x+2+bay*bayWidth
+          box(bayX,-7,bayWidth-2,7,'#4d626b')
+          box(bayX+1,-6,Math.max(1,bayWidth-4),2,glass[(i+bay)%glass.length])
+        }
+        box(x+w-1,-8,1,8,'#918f84')
+        offset+=w+1
       }
-      box(x+10,-8,7,8,ink)
     }
     // Granite gateway with towers, cornice and coat of arms.
     box(-16,-32,32,33,'#b88d71')
@@ -1110,6 +1550,38 @@ export class BootScene extends Phaser.Scene {
     }
     c.restore()
 
+    // At the Misericordia end, a paved riverside approach leads onto the bridge.
+    const entranceDepth = d < 5 ? 540 / (5 - d) : Infinity
+    const entranceY = 145 + entranceDepth
+    if (entranceY < 320) {
+      const paving = winter ? '#839196' : '#b5ada0'
+      const joint = winter ? '#687780' : '#9a9186'
+      const stone = winter ? '#8a999b' : '#cbbba2'
+      box(0,entranceY,480,320-entranceY,paving)
+
+      // The quay's low stone wall runs across the bank, leaving the bridge opening clear.
+      box(0,entranceY-entranceDepth*.17,480,entranceDepth*.17,stone)
+      box(0,entranceY-entranceDepth*.18,480,Math.max(1,entranceDepth*.045),winter?'#b3c0c1':'#e0d1b5')
+      box(0,entranceY-entranceDepth*.035,480,Math.max(1,entranceDepth*.035),winter?'#566c76':'#8d8275')
+      for (let x=0;x<480;x+=Math.max(5,entranceDepth*.36)) {
+        box(x,entranceY-entranceDepth*.13,1,entranceDepth*.095,joint)
+      }
+
+      // Perspective-projected granite paving slabs on the landward promenade.
+      for (let y=Math.ceil(entranceY);y<320;y++) {
+        const p=y-145
+        const z=d+540/p-5
+        const previousZ=d+540/(p-1)-5
+        const row=Math.floor(z/.6)
+        const mid=240-shift*p/108
+        if (row!==Math.floor(previousZ/.6)) box(0,y,480,1,joint)
+        for (let slab=-12;slab<=12;slab++) {
+          const x=mid+(slab*.75+(Math.abs(row)%2)*.375)*p
+          if (x>=0 && x<480) box(x,y,1,1,joint)
+        }
+      }
+    }
+
     // Project the road one horizontal scanline at a time.
     for(let y=Math.ceil(end);y<320;y++){
       const p=y-145
@@ -1117,21 +1589,50 @@ export class BootScene extends Phaser.Scene {
       const mid=240-shift*p/108
       const strip=(w:number,color:string)=>box(mid-w*p,y,w*p*2,1,color)
       strip(PAVEMENT_EDGE,winter?'#414d59':'#443e53')
-      strip(2.68,winter?'#7b858b':z%2<.12?'#937e80':'#dfb796')
-      strip(2.3,winter?'#65737a':'#b39a8b')
+      strip(2.68,winter?'#869296':'#c5b9a5')
+      strip(2.3,winter?'#77858b':'#b7ac9a')
       strip(1.61,winter?'#9ca8a9':'#d7c6aa')
       strip(ROAD_EDGE,winter?'#485a68':Math.floor(z/6)%2?'#666680':'#60617b')
-      if(z%6<3) strip(.026,cream)
+      if(((z%6)+6)%6<3) strip(.026,cream)
+      const previousZ=d+540/(p-1)-5
+      if (Math.floor(z/.65)!==Math.floor(previousZ/.65)) {
+        for (const side of [-1,1]) {
+          const x=mid+side*2.15*p
+          box(x-.49*p,y,.98*p,1,winter?'#62747b':'#a09382')
+        }
+      }
+      for(const side of [-1,1]) box(mid+side*2.15*p,y,1,1,winter?'#6c7d84':'#a49888')
       if (winter && Math.floor(z*2)%17===0) {
         for(const side of [-1,1]) box(mid+side*(1.9+(Math.floor(z)%5)*.11)*p,y,Math.max(1,p*.025),1,'#b1c2c8')
+      }
+      for (const crossing of BRIDGE_CROSSINGS) {
+        const offset = z - crossing.z
+        if (Math.abs(offset) <= 1.8) {
+          for (const lane of [-1.25, -.63, 0, .63, 1.25]) {
+            box(mid+(lane-.2)*p,y,.4*p,1,winter?'#dce4df':'#fff0ce')
+          }
+        } else if (offset > 1.8 && offset < CROSSING_CLEARANCE) {
+          const x = mid + crossing.closedSide * 2.15 * p
+          const halfWidth = winter ? (.34 + .17 * Math.sin((offset - 1.8) / 6.2 * Math.PI)) : .51
+          box(x-halfWidth*p,y,halfWidth*p*2,1,winter?'#395d75':'#ba956b')
+          if (winter && Math.floor(z * 3) % 4 === 0) box(x-.32*p,y,.64*p,1,'#658999')
+        }
       }
     }
     for(const s of [-1,1]){
       const slope=s*PAVEMENT_EDGE-shift/108
-      for(let z=length;z>=d-2;z-=.75){
+      const nearDepth=Math.min(168,entranceDepth)
+      for(let p=end-145;p<=nearDepth;p+=.25){
+        const x=240+slope*p
+        const wallWidth=Math.max(2,p*.13)
+        // Solid granite parapets with a lighter coping, below the iron rails.
+        box(x-wallWidth*.5,145+p*.78,wallWidth,p*.23,winter?'#77868b':'#a99880')
+        box(x-wallWidth*.5,145+p*.76,wallWidth,Math.max(1,p*.035),winter?'#b0bfc0':'#dfcfb3')
+      }
+      for(let z=BRIDGE_LENGTH;z>=Math.max(0,d-2);z-=.75){
         const p=540/(z-d+5)
         const x=240+slope*p
-        box(x-p*.014,145+p*.56,Math.max(1,p*.028),p*.45,ink)
+        box(x-p*.014,145+p*.56,Math.max(1,p*.028),p*.21,ink)
         if(z%15===0){
           box(x-p*.033,145-p*.97,Math.max(1,p*.066),p*1.98,ink)
           box(x-p*.08,145+p*.54,p*.16,p*.46,ink)
@@ -1142,16 +1643,47 @@ export class BootScene extends Phaser.Scene {
           box(x-p*.05,145-p*1.46,p*.1,p*.1,ink)
         }
       }
-      for(let p=end-145;p<168;p+=.35){
+      for(let p=end-145;p<=nearDepth;p+=.35){
         box(240+slope*p,145+p*.55,2,1+p*.04,ink)
-        box(240+slope*p,145+p*.87,2,1+p*.025,ink)
+        box(240+slope*p,145+p*.73,2,1+p*.025,ink)
         if(winter) box(240+slope*p,145+p*.53,2,1,'#a4b9bf')
+      }
+      if (entranceY<320) {
+        // The large granite end posts mark the beginning of the bridge.
+        const x=240+slope*entranceDepth
+        const p=entranceDepth
+        box(x-p*.15,entranceY-p*.31,p*.30,p*.33,winter?'#71848a':'#b3a28b')
+        box(x-p*.15,entranceY-p*.31,p*.07,p*.33,winter?'#526773':'#8e7c68')
+        box(x-p*.17,entranceY-p*.35,p*.34,p*.06,winter?'#adbbbf':'#e1d3b9')
+        box(x-p*.09,entranceY-p*.19,p*.24,1,winter?'#566f76':'#8e7c68')
+      }
+    }
+
+    for (const crossing of BRIDGE_CROSSINGS) {
+      const depth = crossing.z + 1.9 - d + 5
+      if (depth < 3.1) continue
+      const p = 540 / depth
+      const x = 240 + (crossing.closedSide * 2.15 - shift / 108) * p
+      const y = 145 + p
+      if (winter) {
+        // A warning board beside the flooded pavement.
+        box(x-.37*p,y-.46*p,.08*p,.46*p,ink)
+        box(x-.52*p,y-.51*p,.38*p,.21*p,'#ffcc6c')
+        box(x-.35*p,y-.48*p,.05*p,.09*p,ink)
+        box(x-.35*p,y-.37*p,.05*p,.03*p,ink)
+      } else {
+        box(x-.47*p,y-.34*p,.08*p,.34*p,ink)
+        box(x+.39*p,y-.34*p,.08*p,.34*p,ink)
+        box(x-.51*p,y-.33*p,1.02*p,.15*p,'#f4ab55')
+        for (const stripe of [-.42, -.14, .14, .42]) {
+          box(x+(stripe-.055)*p,y-.33*p,.11*p,.15*p,'#fff3ce')
+        }
       }
     }
 
     for (const car of [...this.cars].sort((a,b)=>b.z-a.z)) {
       const relative=car.z-d
-      if(relative>0 && relative<length-d+5) {
+      if(relative>0 && relative<left+5) {
         const p=540/(relative+5)
         if(p>2 && p<110) {
           const x=240+(car.lane-shift/108)*p
@@ -1178,7 +1710,7 @@ export class BootScene extends Phaser.Scene {
     }
     for (const pedestrian of [...this.pedestrians].sort((a,b)=>b.z-a.z)) {
       const relative=pedestrian.z-d
-      if (pedestrian.defeated || relative < 0 || relative > length-d+5) continue
+      if (pedestrian.defeated || relative < 0 || relative > left+5) continue
       const p=540/(relative+5)
       if (p<2 || p>110) continue
       const px=240+(pedestrian.lane-shift/108)*p
@@ -1192,7 +1724,7 @@ export class BootScene extends Phaser.Scene {
       box(px-p*.12,groundY-p*.84,p*.24,p*.24,'#edb08b')
       box(px-p*.14,groundY-p*.87,p*.28,p*.1,selor?'#44495a':dark?'#11121d':'#6d4142')
       box(px-p*.25,groundY-p*.56,p*.08,p*.27,'#edb08b')
-      box(px+p*.17,groundY-p*.56,p*.08,p*.27,'#edb08b')
+      if (!dark) box(px+p*.17,groundY-p*.56,p*.08,p*.27,'#edb08b')
       if (selor) {
         box(px-p*.19,groundY-p*.64,p*.38,p*.08,'#28495b')
         box(px-p*.09,groundY-p*.61,p*.18,p*.17,'#c7a582')
@@ -1209,6 +1741,28 @@ export class BootScene extends Phaser.Scene {
         box(px-p*.16,groundY-p*.27,p*.32,p*.045,'#bbc3c8')
         box(px-p*.14,groundY-p*.025,p*.13,p*.07,'#20202d')
         box(px+p*.02,groundY-p*.025,p*.13,p*.07,'#20202d')
+
+        // Bent arm with index and little finger extended beside the head.
+        const skin = '#edb08b'
+        const armX = Math.round(px + p * .235)
+        const armWidth = Math.max(1, Math.round(p * .065))
+        const palmWidth = Math.max(1, Math.round(p * .11))
+        const palmHeight = Math.max(1, Math.round(p * .065))
+        const fingerWidth = Math.max(1, Math.round(p * .03))
+        const fingerHeight = Math.max(1, Math.round(p * .07))
+        const palmX = armX + Math.round((armWidth - palmWidth) / 2)
+        const palmY = Math.round(groundY - p * .76)
+        const elbowY = Math.round(groundY - p * .54)
+        box(px+p*.16,groundY-p*.61,p*.14,Math.max(1,p*.09),'#161722')
+        box(armX,palmY+palmHeight-1,armWidth,Math.max(1,elbowY-palmY-palmHeight+1),skin)
+        box(armX,palmY+palmHeight,armWidth,Math.max(1,p*.035),'#161722')
+        box(palmX,palmY,palmWidth,palmHeight,skin)
+        // Individual fingers become visible as the pedestrian gets closer.
+        if (palmWidth > fingerWidth * 2) {
+          box(palmX,palmY-fingerHeight,fingerWidth,fingerHeight,skin)
+          box(palmX+palmWidth-fingerWidth,palmY-fingerHeight,fingerWidth,fingerHeight,skin)
+          box(palmX+fingerWidth,palmY+Math.floor(palmHeight/2),palmWidth-fingerWidth*2,1,'#b87963')
+        }
       } else {
         // The small red-yellow-red wristband replaces the carried flag.
         box(px-p*.2,groundY-p*.38,p*.09,p*.045,'#c92f43')
@@ -1219,7 +1773,7 @@ export class BootScene extends Phaser.Scene {
     }
     for (const explosion of this.explosions) {
       const relative=Math.max(PLAYER_DEPTH, explosion.z-d)
-      if (relative > length-d+5) continue
+      if (relative > left+5) continue
       const p=540/(relative+5)
       if (p<2 || p>110) continue
       const px=240+(explosion.lane-shift/108)*p
@@ -1240,24 +1794,28 @@ export class BootScene extends Phaser.Scene {
       }
     }
     const x=240+(this.lane-shift/108)*105
-    const stride=moving?Math.sin(this.travel*1.85):0
+    const stride=d!==previousDistance || this.lane!==previousLane ? Math.sin(this.travel*1.85) : 0
     const y=250-Math.abs(stride)*4
     this.drawCollie(c,x>62?x-32:x+32,253,.95,time)
     if(this.invulnerable===0 || Math.floor(time/100)%2===0) {
     box(x-18,251,36,5,'#393953')
-    for(const s of [-1,1]){
-      const lift=Math.max(0,stride*s)*12
-      box(x+s*6-4,y-22,8,23-lift,'#315477')
-      box(x+s*6-4,y-4-lift,9,6,'#293b53')
-      box(x+s*6-4,y-lift,9,3,'#191e27')
-      box(x+s*14-4,y-38+s*stride*6,8,16,'#151a22')
-      box(x+s*14-3,y-23+s*stride*6,6,6,'#ffb180')
+    if (winter) {
+      for(const s of [-1,1]){
+        const lift=Math.max(0,stride*s)*12
+        box(x+s*6-4,y-22,8,23-lift,'#315477')
+        box(x+s*6-4,y-4-lift,9,6,'#293b53')
+        box(x+s*6-4,y-lift,9,3,'#191e27')
+        box(x+s*14-4,y-38+s*stride*6,8,16,'#151a22')
+        box(x+s*14-3,y-23+s*stride*6,6,6,'#ffb180')
+      }
+      box(x-11,y-42,22,25,'#10151d')
+      box(x-10,y-42,20,20,'#292d34')
+      box(x-1,y-39,2,18,'#8f959a')
+      box(x-10,y-39,20,2,'#141a22')
+      box(x-9,y-27,18,3,'#161b23')
+    } else {
+      this.drawSummerOutfit(c,x,y,stride)
     }
-    box(x-11,y-42,22,25,'#10151d')
-    box(x-10,y-42,20,20,'#292d34')
-    box(x-1,y-39,2,18,'#8f959a')
-    box(x-10,y-39,20,2,'#141a22')
-    box(x-9,y-27,18,3,'#161b23')
     box(x-10,y-58,20,18,'#d7ad49')
     box(x-8,y-56,16,13,'#edc662')
     for(const curlX of [-11,-6,0,6]) box(x+curlX,y-60,6,6,'#f5d477')
@@ -1311,6 +1869,7 @@ export class BootScene extends Phaser.Scene {
     this.drawRain(c,time)
     box(0,0,480,25,ink)
     text('MISERICORDIA',57,16,11)
+    text(this.countdown,218,14,14,this.countdownColor)
     text('PUERTA DE CARLOS V',406,16,11)
     box(0,25,480,32,'#111a31')
     box(0,55,480,2,'#ffb956')
@@ -1329,55 +1888,39 @@ export class BootScene extends Phaser.Scene {
       text(this.season==='winter'?'INVIERNO  ·  ESC MENÚ':'VERANO  ·  ESC MENÚ',80,69,9,'#fff3ce')
     }
     if (this.pointsTimer > 0) text('+'+this.pointsEarned,240,105,22,'#ffdb5b')
-    box(115,11,205,3,'#526384')
-    box(115,11,205*d/length,3,'#ffbd56')
-    box(113+205*d/length,8,6,9,cream)
+    box(115,19,205,2,'#526384')
+    box(115,19,205*progress,2,'#ffbd56')
+    box(113+205*progress,17,6,6,cream)
     if (this.impactTimer > 0) {
       c.fillStyle = 'rgba(255, 40, 35, 0.22)'
       c.fillRect(0,25,480,295)
-      box(78,115,324,74,ink)
-      text('¡IMPACTO DE CAMIÓN!',240,142,19,'#ffb35a')
-      text('-1 VIDA  ·  VUELVES AL INICIO',240,166,13,cream)
+      box(93,115,294,34,ink)
+      text(this.impactMessage+'  -1 VIDA',240,137,15,'#ffb35a')
     }
-    if(!this.started || d===length || this.lives===0){
+    const defeat = this.defeatMessage
+    if (defeat) {
       box(65,270,350,39,ink)
-      text(this.lives===0?'SIN VIDAS':d?'¡META!  ·  PUERTA DE CARLOS V':'VIVEIRO  ·  PUENTE DE LA MISERICORDIA',240,286,13,'#ffcc6c')
-      text('ESPACIO O TOCA PARA '+(d || this.lives===0?'REPETIR':'CORRER'),240,301,11)
-    } else if (this.impactTimer === 0) {
+      text(defeat,240,286,13,'#ffcc6c')
+      text('ESPACIO O TOCA PARA REINTENTAR',240,301,11)
+    } else {
       box(28,275,424,35,ink)
       text('↑ ACELERAR   ↓ FRENAR   ← → CRUZAR',240,289,11,'#ffcc6c')
-      text(winter?'X PARAGUAS  ·  ESPACIO PAUSA  ·  '+Math.floor(d/length*100)+'%':
-        'X BATE   ESPACIO PAUSA   ·   '+Math.floor(d/length*100)+'%',240,304,11)
+      text(winter?'X PARAGUAS  ·  ESPACIO PAUSA  ·  '+Math.floor(progress*100)+'%':
+        'X BATE   ESPACIO PAUSA   ·   '+Math.floor(progress*100)+'%',240,304,11)
     }
-    if (this.dialogueIndex >= 0 && winter) {
-      const lines = [
-        ['¡Ollo co Nordés!', 'Hoxe sopra que leva ata os pensamentos.'],
-        ['Este vento vén do nordeste.', 'Agarra ben o paraugas, rapaz.'],
-        ['Co Nordés, ata a ría se encrespa.', 'Vai amodo pola ponte.'],
-      ]
-      box(36,209,408,75,ink)
-      box(40,213,400,67,'#34485b')
-      text('SELOR',240,231,13,'#ffcf83')
-      text(lines[this.dialogueIndex][0],240,251,12)
-      text(lines[this.dialogueIndex][1],240,266,10)
-      box(87,283,306,25,ink)
-      text('ESPACIO O TOCA PARA CONTINUAR',240,300,11,'#ffcf83')
-    }
-    if (!this.season) {
-      box(0,0,480,320,'#10172c')
-      text('MERCYBRIDGE',240,60,28,'#ffb956')
-      text('ELIGE UNA ESTACIÓN',240,89,13,'#fff3ce')
-      box(28,112,202,144,'#edaa6c')
-      box(250,112,202,144,'#b9dbe5')
-      box(34,118,190,132,'#384568')
-      box(256,118,190,132,'#273b59')
-      box(53,132,147,32,'#e98276')
-      box(278,132,147,32,'#edf5e9')
-      text('VERANO',129,188,22,'#ffce87')
-      text('INVIERNO',350,188,22,'#d8f6ff')
-      text('SOL Y RÍA',129,221,12,'#fff3ce')
-      text('LLUVIA Y NORDÉS',350,221,12,'#fff3ce')
-      text('TOCA UNA OPCIÓN O PULSA 1 / 2',240,285,12,'#fff3ce')
+    if (this.pedestrianDialogue && !defeat) {
+      const {speaker, lines} = this.pedestrianDialogue
+      box(36,209,408,62,ink)
+      box(40,213,400,54,'#34485b')
+      text(speaker,240,229,13,'#ffcf83')
+      lines.forEach((line,index)=>text(line,240,lines.length===1 ? 252 : 247+index*14,12))
+    } else if (!defeat) {
+      const crossing = BRIDGE_CROSSINGS[this.nextCrossing]
+      if (crossing && d >= crossing.z - 14 && this.lane * -crossing.closedSide < ROAD_EDGE + .16) {
+        box(86,83,308,26,ink)
+        const direction = crossing.closedSide === -1 ? 'A LA DERECHA →' : 'A LA IZQUIERDA ←'
+        text((winter ? 'CHARCO' : 'OBRAS') + ' · CRUZA ' + direction,240,100,12,'#ffcf83')
+      }
     }
     this.surface.refresh()
   }
